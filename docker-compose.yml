@@ -21,6 +21,6 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
-    command: npm run dev --host
+    command: npm run dev
     depends_on:
       - backend
