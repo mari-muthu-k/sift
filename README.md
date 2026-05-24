@@ -29,7 +29,7 @@ Deploys backend first, reads its URL, then deploys the frontend with `VITE_API_U
 
 ## what's here
 
-- `backend/` — FastAPI, hardcoded mock alerts for now, runs on port 8000
+- `backend/` — FastAPI with mock endpoints for alerts, decisions, dispositions, and self-healing; runs on port 8000
 - `frontend/` — React + Vite + Tailwind, fetches and renders the alert queue, runs on port 5173
 - `docker-compose.yml` — local dev with hot reload on both sides
 - `deploy.sh` — one-shot Cloud Run deploy, re-runnable
@@ -40,3 +40,4 @@ Deploys backend first, reads its URL, then deploys the frontend with `VITE_API_U
 - wire arize tracing so we can see what the model is actually doing
 - build out the decision detail pane and analyst notes field
 - figure out the self-healing loop for false positive suppression
+- wire up real agent + arize behind these endpoints
