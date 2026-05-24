@@ -2,7 +2,7 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from app.routes import health, alerts, decisions, dispositions, healing
+from routes import health, alerts, decisions, dispositions, healing
 from contextlib import asynccontextmanager
 from utils.exceptions import ExceptionBase 
 

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
-from app import mock_data
-from app.models import DriftSignal, FixProposal
+import mock_data
+from models import DriftSignal, FixProposal
 
 router = APIRouter()
 

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
-from app import mock_data
-from app.models import Alert
+import mock_data
+from models import Alert
 
 router = APIRouter()
 

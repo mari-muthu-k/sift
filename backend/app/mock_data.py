@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from app.models import Alert, Decision, McpQuery, Disposition, DriftSignal, FixProposal
+from models import Alert, Decision, McpQuery, Disposition, DriftSignal, FixProposal
 
 
 def _dt(*args):

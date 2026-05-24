@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from app import mock_data
-from app.models import Disposition
+import mock_data
+from models import Disposition
 
 router = APIRouter()
 

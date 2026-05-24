@@ -1,8 +1,8 @@
 import asyncio
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
-from app import mock_data
-from app.models import Decision, McpQuery
+import mock_data
+from models import Decision, McpQuery
 
 router = APIRouter()
 
