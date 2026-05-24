@@ -1,6 +1,46 @@
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1';
+import type { Alert, AlertDetail, Decision, Disposition, DriftSignal, FixProposal } from '../interfaces/types';
+import { req } from './base';
 
-export async function fetchAlerts() {
-  const r = await fetch(`${BASE_URL}/alerts`);
-  return r.json();
+export function getAlerts(params?: { status?: string; typology?: string }): Promise<Alert[]> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.typology) qs.set('typology', params.typology);
+  const q = qs.toString();
+  return req(`/alerts${q ? `?${q}` : ''}`);
+}
+
+export function getAlert(alertId: string): Promise<AlertDetail> {
+  return req(`/alerts/${alertId}`);
+}
+
+export function postDecision(alertId: string): Promise<Decision> {
+  return req(`/decisions/${alertId}`, { method: 'POST' });
+}
+
+export function getDecision(alertId: string): Promise<Decision> {
+  return req(`/decisions/${alertId}`);
+}
+
+export function postDisposition(alertId: string, outcome: string): Promise<Disposition> {
+  return req(`/dispositions/${alertId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ outcome }),
+  });
+}
+
+export function getDriftSignals(): Promise<DriftSignal[]> {
+  return req('/healing/drift');
+}
+
+export function getProposals(): Promise<FixProposal[]> {
+  return req('/healing/proposals');
+}
+
+export function adoptProposal(proposalId: string): Promise<FixProposal> {
+  return req(`/healing/proposals/${proposalId}/adopt`, { method: 'POST' });
+}
+
+export function rejectProposal(proposalId: string): Promise<FixProposal> {
+  return req(`/healing/proposals/${proposalId}/reject`, { method: 'POST' });
 }
