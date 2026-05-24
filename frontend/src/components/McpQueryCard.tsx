@@ -19,7 +19,7 @@ interface Props {
 
 export function McpQueryCard({ query, alertId = 'default' }: Props) {
   const [expanded, setExpanded] = useState(false);
-  const label = queryTypeLabels[query.query_type] ?? query.query_type.replace('_', ' ');
+  const label = queryTypeLabels[query.query_type] ?? query.query_type.replace(/_/g, ' ');
   const influenced = query.influenced_decision;
   const borderClass = influenced
     ? 'border-l-amber-600 bg-amber-950/10 border-[#2a2a30]'

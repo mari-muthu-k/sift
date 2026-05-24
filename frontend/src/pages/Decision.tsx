@@ -109,7 +109,7 @@ export default function Decision() {
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px] text-[#5a5a60]">
             <span className="font-mono text-[#9a9aa0]">{detail.id}</span>
             <span className="font-mono text-[#ededee]">{fmtCurrency(detail.amount)}</span>
-            <span>{detail.typology.replace('_', ' ')}</span>
+            <span>{detail.typology.replace(/_/g, ' ')}</span>
             <span>{detail.counterparty}</span>
             <span className="font-mono">{detail.counterparty_country}</span>
           </div>

@@ -283,7 +283,7 @@ export default function Queue() {
                   <div>
                     <span className="text-[#5a5a60]">typology</span>{' '}
                     <span className="text-[#9a9aa0] ml-1">
-                      {selectedAlert.typology.replace('_', ' ')}
+                      {selectedAlert.typology.replace(/_/g, ' ')}
                     </span>
                   </div>
                   <div>

@@ -50,6 +50,7 @@ export function ProposalCard({ proposal, onUpdate }: Props) {
       setTimeout(() => setAdoptFlash(false), 600);
       toast('fix adopted — threshold updated');
     } catch {
+      toast('failed to adopt, please try again');
       // re-enables button
     } finally {
       setLoading(null);
@@ -64,7 +65,8 @@ export function ProposalCard({ proposal, onUpdate }: Props) {
       const updated = await rejectProposal(proposal.id);
       onUpdate(updated);
     } catch {
-      // re-enables button
+      toast('failed to reject, please try again');
+
     } finally {
       setLoading(null);
     }

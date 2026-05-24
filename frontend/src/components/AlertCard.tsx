@@ -54,7 +54,7 @@ export function AlertCard({ alert, selected, isAnimating = false, onClick }: Pro
           <span
             className={`inline-flex items-center px-1.5 py-px rounded border text-[10px] leading-tight shrink-0 ${typStyle}`}
           >
-            {alert.typology.replace('_', ' ')}
+            {alert.typology.replace(/_/g, ' ')}
           </span>
           <span className="ml-auto shrink-0">
             <Sparkline data={sparkData} width={52} height={14} color="#5a5a60" />

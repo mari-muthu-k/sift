@@ -29,7 +29,7 @@ function DriftCard({ signal }: { signal: DriftSignal }) {
       <div className="flex items-start justify-between mb-3">
         <div>
           <span className="text-[13px] text-[#ededee] font-medium">
-            {signal.typology.replace('_', ' ')}
+            {signal.typology.replace(/_/g, ' ')}
           </span>
           <span className="text-[11px] text-[#5a5a60] ml-2">
             {signal.metric.replace('_', ' ')}
