@@ -25,7 +25,12 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: "https://github.com/anthropics/claude-code.git"
           plugins: "code-review@claude-code-plugins"
-          prompt: "/code-review:code-review ${{ github.repository }}/pull/${{ github.event.issue.pull_request && github.event.issue.number || github.event.pull_request.number }}"
+          prompt: |
+            Run the /code-review:code-review skill on PR ${{ github.repository }}/pull/${{ github.event.issue.pull_request && github.event.issue.number || github.event.pull_request.number }}.
+            
+            Additional direction from the user who triggered this review: "${{ github.event.comment.body }}"
+            
+            Follow the skill's standard review structure, but weight your attention according to the user's direction above. If the user asked you to focus on a specific area, emphasize it. If they asked you to skip something, skip it. If the comment is just "@claude" with no further instruction, run the standard review.
           track_progress: true
           use_sticky_comment: true
           claude_args: |
