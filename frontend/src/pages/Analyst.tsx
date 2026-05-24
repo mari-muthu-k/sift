@@ -5,6 +5,7 @@ import { AlertList } from '../components/AlertList';
 import { OutcomeBadge } from '../components/OutcomeBadge';
 import { fmtDate } from '../utils/date';
 import { USD } from '../utils/currency';
+import { confirm as confirmSound } from '../utils/sounds';
 
 export default function Analyst() {
   const [queue, setQueue] = useState<AlertDetail[]>([]);
@@ -12,6 +13,7 @@ export default function Analyst() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [disposing, setDisposing] = useState<'cleared' | 'escalated' | null>(null);
+  const [dismissing, setDismissing] = useState(false);
 
   const selected = queue.find((a) => a.id === selectedId) ?? null;
 
@@ -50,13 +52,19 @@ export default function Analyst() {
 
   const handleDispose = async (outcome: 'cleared' | 'escalated') => {
     if (!selectedId || disposing) return;
+    confirmSound();
     setDisposing(outcome);
+    setDismissing(true);
+
     try {
       await postDisposition(selectedId, outcome);
-      setQueue((prev) => prev.filter((a) => a.id !== selectedId));
-      setSelectedId(null);
+      setTimeout(() => {
+        setQueue((prev) => prev.filter((a) => a.id !== selectedId));
+        setSelectedId(null);
+        setDismissing(false);
+      }, 250);
     } catch {
-      // keep selected, let user retry
+      setDismissing(false);
     } finally {
       setDisposing(null);
     }
@@ -64,23 +72,29 @@ export default function Analyst() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-full text-sm text-zinc-600">
+      <div className="flex items-center justify-center h-full text-[13px] text-[#5a5a60]">
         loading…
       </div>
     );
   }
 
+  const dec = selected?.decision;
+  const influentialQuery = dec?.mcp_queries.find((q) => q.influenced_decision) ?? dec?.mcp_queries[0];
+  const firstStep = dec?.reasoning[0];
+  const lastStep =
+    dec && dec.reasoning.length > 1 ? dec.reasoning[dec.reasoning.length - 1] : null;
+
   return (
     <div className="flex h-full">
       {/* Left column */}
-      <div className="w-72 shrink-0 border-r border-zinc-800 flex flex-col">
-        <div className="px-4 py-3 border-b border-zinc-800">
-          <p className="text-xs font-mono text-zinc-600 uppercase tracking-widest">
+      <div className="w-72 shrink-0 border-r border-[#1f1f23] flex flex-col">
+        <div className="px-4 py-3 border-b border-[#1f1f23]">
+          <p className="text-[10px] font-mono text-[#5a5a60] uppercase tracking-widest">
             awaiting review
           </p>
         </div>
         {error && (
-          <div className="px-3 py-2 text-xs text-red-400 bg-red-950/20 border-b border-red-900/30">
+          <div className="px-3 py-2 text-[11px] text-red-400 bg-red-950/20 border-b border-red-900/30">
             {error}
           </div>
         )}
@@ -95,82 +109,109 @@ export default function Analyst() {
       {/* Right column */}
       <div className="flex-1 overflow-y-auto p-6">
         {!selected ? (
-          <div className="flex items-center justify-center h-full text-sm text-zinc-600">
+          <div className="flex items-center justify-center h-full text-[13px] text-[#5a5a60]">
             select an alert to review
           </div>
         ) : (
-          <div className="max-w-xl space-y-6">
+          <div
+            className={`max-w-xl space-y-6 transition-opacity duration-[250ms] ${
+              dismissing ? 'opacity-0' : 'opacity-100'
+            }`}
+          >
             {/* Alert metadata */}
             <div>
               <div className="flex items-baseline gap-4 mb-3">
-                <span className="font-mono text-base text-zinc-300">{selected.id}</span>
-                <span className="font-mono text-xl text-zinc-100">
+                <span className="font-mono text-[13px] text-[#5a5a60]">{selected.id}</span>
+                <span className="font-mono text-xl text-[#ededee]">
                   {USD.format(selected.amount)}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
+              <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-[13px]">
                 <div>
-                  <span className="text-zinc-600">customer</span>{' '}
-                  <span className="font-mono text-zinc-400 ml-1">{selected.customer_id}</span>
+                  <span className="text-[#5a5a60]">customer</span>{' '}
+                  <span className="font-mono text-[#9a9aa0] ml-1">{selected.customer_id}</span>
                 </div>
                 <div>
-                  <span className="text-zinc-600">typology</span>{' '}
-                  <span className="text-zinc-400 ml-1">
+                  <span className="text-[#5a5a60]">typology</span>{' '}
+                  <span className="text-[#9a9aa0] ml-1">
                     {selected.typology.replace('_', ' ')}
                   </span>
                 </div>
                 <div>
-                  <span className="text-zinc-600">counterparty</span>{' '}
-                  <span className="text-zinc-400 ml-1">{selected.counterparty}</span>
+                  <span className="text-[#5a5a60]">counterparty</span>{' '}
+                  <span className="text-[#9a9aa0] ml-1">{selected.counterparty}</span>
                 </div>
                 <div>
-                  <span className="text-zinc-600">country</span>{' '}
-                  <span className="font-mono text-zinc-400 ml-1">
+                  <span className="text-[#5a5a60]">country</span>{' '}
+                  <span className="font-mono text-[#9a9aa0] ml-1">
                     {selected.counterparty_country}
                   </span>
                 </div>
                 <div>
-                  <span className="text-zinc-600">raised</span>{' '}
-                  <span className="text-zinc-400 ml-1">{fmtDate(selected.raised_at)}</span>
+                  <span className="text-[#5a5a60]">raised</span>{' '}
+                  <span className="text-[#9a9aa0] ml-1">{fmtDate(selected.raised_at)}</span>
                 </div>
               </div>
             </div>
 
-            {/* Agent reasoning summary */}
-            {selected.decision && (
-              <div className="rounded border border-zinc-800 bg-zinc-900/40 p-4">
-                <div className="flex items-center gap-3 mb-3">
-                  <OutcomeBadge outcome={selected.decision.outcome} />
-                  <span className="font-mono text-sm text-zinc-500">
-                    {(selected.decision.confidence * 100).toFixed(0)}% confidence
+            {/* What the agent saw */}
+            {dec && (
+              <div className="rounded border border-[#1f1f23] bg-[#111114] p-4 space-y-3">
+                <div className="flex items-center gap-3">
+                  <p className="text-[10px] font-mono text-[#5a5a60] uppercase tracking-widest">
+                    what the agent saw
+                  </p>
+                  <OutcomeBadge outcome={dec.outcome} size="sm" />
+                  <span className="font-mono text-[11px] text-[#5a5a60]">
+                    {(dec.confidence * 100).toFixed(0)}%
                   </span>
                 </div>
-                <ol className="space-y-2">
-                  {selected.decision.reasoning.map((step, i) => (
-                    <li key={i} className="flex items-start gap-3">
-                      <span className="shrink-0 font-mono text-[10px] text-zinc-600 mt-1 w-4 text-right">
-                        {i + 1}.
-                      </span>
-                      <p className="text-sm text-zinc-500 leading-relaxed">{step}</p>
-                    </li>
-                  ))}
-                </ol>
+
+                {firstStep && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-[#5a5a60] font-mono uppercase tracking-wide">
+                      first
+                    </p>
+                    <p className="text-[12px] text-[#9a9aa0] leading-relaxed">{firstStep}</p>
+                  </div>
+                )}
+
+                {lastStep && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-[#5a5a60] font-mono uppercase tracking-wide">
+                      conclusion
+                    </p>
+                    <p className="text-[12px] text-[#9a9aa0] leading-relaxed">{lastStep}</p>
+                  </div>
+                )}
+
+                {influentialQuery && (
+                  <div className="space-y-1 pt-1 border-t border-[#1f1f23]">
+                    <p className="text-[11px] text-[#5a5a60] font-mono uppercase tracking-wide">
+                      {influentialQuery.influenced_decision ? 'adjusted by' : 'checked'}
+                    </p>
+                    <p className="text-[12px] text-[#9a9aa0] truncate">{influentialQuery.query}</p>
+                    <p className="text-[11px] text-[#5a5a60] font-mono leading-relaxed line-clamp-2">
+                      {influentialQuery.result}
+                    </p>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Disposition buttons */}
-            <div className="flex items-center gap-3 pt-2">
+            {/* Weighted disposition buttons */}
+            <div className="space-y-2">
               <button
                 onClick={() => handleDispose('cleared')}
                 disabled={disposing !== null}
-                className="px-5 py-2.5 rounded text-sm font-medium bg-emerald-950 text-emerald-300 border border-emerald-800 hover:bg-emerald-900 disabled:opacity-40 transition-colors"
+                className="w-full h-12 rounded text-[13px] font-medium border border-[#1f1f23] border-l-2 border-l-emerald-700 bg-emerald-950/[.08] text-emerald-400 hover:bg-emerald-950/[.14] hover:border-l-[3px] hover:translate-y-px disabled:opacity-40 transition-all"
               >
                 {disposing === 'cleared' ? 'clearing…' : 'clear'}
               </button>
               <button
                 onClick={() => handleDispose('escalated')}
                 disabled={disposing !== null}
-                className="px-5 py-2.5 rounded text-sm font-medium bg-red-950 text-red-300 border border-red-800 hover:bg-red-900 disabled:opacity-40 transition-colors"
+                className="w-full h-12 rounded text-[13px] font-medium border border-[#1f1f23] border-l-2 border-l-red-700 bg-red-950/[.08] text-red-400 hover:bg-red-950/[.14] hover:border-l-[3px] hover:translate-y-px disabled:opacity-40 transition-all"
               >
                 {disposing === 'escalated' ? 'escalating…' : 'escalate'}
               </button>
