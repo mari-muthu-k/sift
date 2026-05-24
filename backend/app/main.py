@@ -1,9 +1,23 @@
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.routes import health, alerts, decisions, dispositions, healing
+from contextlib import asynccontextmanager
+from utils.exceptions import ExceptionBase 
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    print("Sift Application is starting...")
+    yield
+    print("Sift Application is shutting down...")
+    
+
+app = FastAPI(title="Sift API", 
+                version="1.0.0",
+                openapi_url="",
+                root_path="/api/v1",
+                lifespan=lifespan)
 
 # allow local dev frontend and the Cloud Run-assigned origin
 origins = ["http://localhost:5173"]
@@ -22,3 +36,10 @@ app.include_router(alerts.router)
 app.include_router(decisions.router)
 app.include_router(dispositions.router)
 app.include_router(healing.router)
+
+@app.exception_handler(ExceptionBase)
+async def exception_handler(request: Request, exc: ExceptionBase):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"message":exc.message},
+    )
