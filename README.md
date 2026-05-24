@@ -30,7 +30,7 @@ Deploys backend first, reads its URL, then deploys the frontend with `VITE_API_U
 ## what's here
 
 - `backend/` — FastAPI with mock endpoints for alerts, decisions, dispositions, and self-healing; runs on port 8000
-- `frontend/` — React + Vite + Tailwind, fetches and renders the alert queue, runs on port 5173
+- `frontend/` — React + Vite + Tailwind dashboard with four panes: Queue (alert list and agent decisions), Decision (full reasoning trace and MCP self-queries), Analyst (route-to-analyst alerts awaiting human disposition), and Healing (drift signals and fix proposals); runs on port 5173
 - `docker-compose.yml` — local dev with hot reload on both sides
 - `deploy.sh` — one-shot Cloud Run deploy, re-runnable
 
