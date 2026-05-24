@@ -4,8 +4,7 @@ import type { Alert, AlertDetail, Decision } from '../interfaces/types';
 import { getAlerts, getAlert, postDecision } from '../api/main';
 import { AlertList } from '../components/AlertList';
 import { OutcomeBadge } from '../components/OutcomeBadge';
-import { fmtDate } from '../utils/date';
-import { USD } from '../utils/currency';
+import { fmtCurrency, fmtDate } from '../utils/format';
 import { tick, alertSound, confirm as confirmSound } from '../utils/sounds';
 
 const THINKING_STEPS = [
@@ -273,7 +272,7 @@ export default function Queue() {
                 <div className="flex items-baseline gap-4 mb-3">
                   <span className="font-mono text-[13px] text-[#5a5a60]">{selectedAlert.id}</span>
                   <span className="font-mono text-2xl text-[#ededee]">
-                    {USD.format(selectedAlert.amount)}
+                    {fmtCurrency(selectedAlert.amount)}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-[13px]">
@@ -300,7 +299,7 @@ export default function Queue() {
                   <div>
                     <span className="text-[#5a5a60]">baseline avg</span>{' '}
                     <span className="font-mono text-[#9a9aa0] ml-1">
-                      {USD.format(selectedAlert.customer_baseline_avg)}
+                      {fmtCurrency(selectedAlert.customer_baseline_avg)}
                     </span>
                   </div>
                   <div>

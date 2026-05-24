@@ -5,8 +5,7 @@ import { getAlert } from '../api/main';
 import { OutcomeBadge } from '../components/OutcomeBadge';
 import { McpQueryCard } from '../components/McpQueryCard';
 import { IconCheck, IconCopy } from '../components/icons';
-import { fmtDate } from '../utils/date';
-import { USD } from '../utils/currency';
+import { fmtCurrency, fmtDate } from '../utils/format';
 import { tick } from '../utils/sounds';
 import { useToast } from '../utils/useToast';
 
@@ -109,7 +108,7 @@ export default function Decision() {
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px] text-[#5a5a60]">
             <span className="font-mono text-[#9a9aa0]">{detail.id}</span>
-            <span className="font-mono text-[#ededee]">{USD.format(detail.amount)}</span>
+            <span className="font-mono text-[#ededee]">{fmtCurrency(detail.amount)}</span>
             <span>{detail.typology.replace('_', ' ')}</span>
             <span>{detail.counterparty}</span>
             <span className="font-mono">{detail.counterparty_country}</span>

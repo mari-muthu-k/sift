@@ -3,8 +3,7 @@ import type { AlertDetail } from '../interfaces/types';
 import { getAlerts, getAlert, postDisposition } from '../api/main';
 import { AlertList } from '../components/AlertList';
 import { OutcomeBadge } from '../components/OutcomeBadge';
-import { fmtDate } from '../utils/date';
-import { USD } from '../utils/currency';
+import { fmtCurrency,fmtDate } from '../utils/format';
 import { confirm as confirmSound } from '../utils/sounds';
 
 export default function Analyst() {
@@ -123,7 +122,7 @@ export default function Analyst() {
               <div className="flex items-baseline gap-4 mb-3">
                 <span className="font-mono text-[13px] text-[#5a5a60]">{selected.id}</span>
                 <span className="font-mono text-xl text-[#ededee]">
-                  {USD.format(selected.amount)}
+                  {fmtCurrency(selected.amount)}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-[13px]">

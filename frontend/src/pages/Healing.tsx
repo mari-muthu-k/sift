@@ -5,7 +5,7 @@ import { getDriftSignals, getProposals } from '../api/main';
 import { ProposalCard } from '../components/ProposalCard';
 import { Sparkline } from '../components/Sparkline';
 import { seededSparkline } from '../utils/sparkline';
-import { fmtDate } from '../utils/date';
+import { fmtDate } from '../utils/format';
 
 function pct(n: number) {
   return `${(n * 100).toFixed(1)}%`;

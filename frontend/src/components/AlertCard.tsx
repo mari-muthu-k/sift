@@ -1,5 +1,5 @@
 import type { Alert } from '../interfaces/types';
-import { USD } from '../utils/currency';
+import { fmtCurrency } from '../utils/format';
 import { Sparkline } from './Sparkline';
 import { seededSparkline } from '../utils/sparkline';
 import { IconChevronRight } from './icons';
@@ -46,7 +46,7 @@ export function AlertCard({ alert, selected, isAnimating = false, onClick }: Pro
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-mono text-[11px] text-[#5a5a60]">{alert.id}</span>
           <span className="font-mono text-[13px] text-[#ededee] tabular-nums">
-            {USD.format(alert.amount)}
+            {fmtCurrency(alert.amount)}
           </span>
         </div>
         <div className="flex items-center gap-2 mt-1">
