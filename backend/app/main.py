@@ -1,7 +1,7 @@
 import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routes import health, alerts
+from app.routes import health, alerts, decisions, dispositions, healing
 
 app = FastAPI()
 
@@ -19,3 +19,6 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(alerts.router)
+app.include_router(decisions.router)
+app.include_router(dispositions.router)
+app.include_router(healing.router)
