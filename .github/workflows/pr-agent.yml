@@ -1,9 +1,17 @@
 name: Claude Code Review
 on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
   pull_request:
-    types: [opened, synchronize]
+    types: [labeled]
 jobs:
   review:
+    if: |
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request != null && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request' && github.event.label.name == 'claude-review')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -17,7 +25,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: "https://github.com/anthropics/claude-code.git"
           plugins: "code-review@claude-code-plugins"
-          prompt: "/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
+          prompt: "/code-review:code-review ${{ github.repository }}/pull/${{ github.event.issue.pull_request && github.event.issue.number || github.event.pull_request.number }}"
           track_progress: true
           use_sticky_comment: true
           claude_args: |
