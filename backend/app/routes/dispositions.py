@@ -2,13 +2,9 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 import mock_data
-from models import Disposition
+from models.disposition import DispositionRequest, Disposition
 
 router = APIRouter()
-
-
-class DispositionRequest(BaseModel):
-    outcome: str
 
 
 @router.post("/dispositions/{alert_id}")
