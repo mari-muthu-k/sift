@@ -9,5 +9,6 @@ if not PROMPT_FILE_PATH or not ADAPTIVE_PROMPT_FILE_PATH:
 try : 
   SYSTEM_PROMPT = read_file(PROMPT_FILE_PATH).strip()
   ADAPTIVE_PROMPT_BLOCK = read_file(ADAPTIVE_PROMPT_FILE_PATH).strip()
+  print("Successfully loaded prompt files")
 except Exception as e:
     raise RuntimeError("Failed to read prompt files: " + str(e))

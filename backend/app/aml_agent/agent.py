@@ -1,30 +1,25 @@
 import json
-from typing import Literal
 
 from google.adk.agents.llm_agent import Agent
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
-from pydantic import BaseModel
 
 from .tools import check_sanctions, get_customer_baseline, assess_counterparty_risk, analyze_pattern
 from .prompts import SYSTEM_PROMPT, ADAPTIVE_PROMPT_BLOCK
+from models.decision import AgentDecision
 
-
-class AgentDecision(BaseModel):
-    outcome: Literal["auto_clear", "auto_escalate", "route_to_analyst"]
-    confidence: float
-    reasoning: list[str]
-
-
-_agent = Agent(
+try :
+    _agent = Agent(
     model="gemini-2.5-flash",
     name="sift_aml_triage",
     instruction=SYSTEM_PROMPT + "\n\n" + ADAPTIVE_PROMPT_BLOCK,
     tools=[check_sanctions, get_customer_baseline, assess_counterparty_risk, analyze_pattern],
     output_schema=AgentDecision,
-)
-
+    )
+    print("Agent initialized successfully")
+except Exception as e:
+    print(f"Error initializing agent: {e}")
 
 async def decide_alert(alert: dict) -> dict:
     session_service = InMemorySessionService()
