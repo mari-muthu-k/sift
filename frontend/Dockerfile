@@ -4,8 +4,6 @@ WORKDIR /app
 
 COPY package.json ./
 COPY . .
-RUN rm -rf node_modules dist
-RUN rm package-lock.json
 
 # VITE_API_URL is baked in at build time; pass via --build-env-vars in deploy.sh
 ARG VITE_API_URL=http://localhost:8000
