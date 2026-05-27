@@ -18,7 +18,8 @@ try :
     output_schema=AgentDecision,
     )
     print("Agent initialized successfully")
-except Exception as e:
+    except Exception as e:
+        raise RuntimeError(f"Failed to initialize Agent: {e}")
     print(f"Error initializing agent: {e}")
 
 async def decide_alert(alert: dict) -> dict:
