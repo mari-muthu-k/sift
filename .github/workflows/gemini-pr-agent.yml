@@ -1,0 +1,31 @@
+name: Gemini PR Review
+on:
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [labeled]
+jobs:
+  review:
+    if: |
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request != null && contains(github.event.comment.body, '@gemini-cli /review')) ||
+      (github.event_name == 'pull_request' && github.event.label.name == 'gemini-review')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: google-github-actions/run-gemini-cli@v0
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          prompt: |
+            Review pull request #${{ github.event.issue.pull_request && github.event.issue.number || github.event.pull_request.number }} in ${{ github.repository }}.
+            Additional direction from the user who triggered this review: "${{ github.event.comment.body }}"
+            
+            Follow the skill's standard review structure, but weight your attention according to the user's direction above. If the user asked you to focus on a specific area, emphasize it. If they asked you to skip something, skip it. If the comment is just "@gemini" with no further instruction, run the standard review.
+          track_progress: true
+          use_sticky_comment: true
