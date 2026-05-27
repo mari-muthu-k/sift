@@ -3,15 +3,11 @@ services:
     build: ./backend
     ports:
       - "8000:8000"
-    environment:
-      - PORT=8000
-      - FRONTEND_ORIGIN=http://localhost:5173
-      - GOOGLE_APPLICATION_CREDENTIALS=${GOOGLE_APPLICATION_CREDENTIALS}
-      - GOOGLE_GENAI_USE_VERTEXAI=1
-      - GOOGLE_CLOUD_PROJECT={{google-cloud-project-id}}
-      - GOOGLE_CLOUD_LOCATION={{google-cloud-location}}
+    env_file:
+      - ./.env
     volumes:
       - ./backend/app:/app
+      - ./backend/credentials:/app/credentials
     command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
   frontend:
@@ -20,11 +16,8 @@ services:
       target: builder
     ports:
       - "5173:5173"
-    environment:
-      - VITE_API_URL=http://localhost:8000/api/v1
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
+    env_file:
+      - ./.env
     command: npm run dev
     depends_on:
       - backend
