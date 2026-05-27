@@ -227,3 +227,7 @@ dist/
 # IDE
 .idea/
 .vscode/
+Scripts
+pyvenv.cfg
+.adk
+credentials/

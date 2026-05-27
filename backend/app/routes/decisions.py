@@ -1,10 +1,11 @@
-import asyncio
+from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 import mock_data
-from services.decisions import _make_decision
 from models.decision import Decision
+from aml_agent.agent import decide_alert as _call_agent
 
 router = APIRouter()
+
 
 @router.get("/decisions/{alert_id}")
 def get_decision(alert_id: str) -> Decision:
@@ -24,9 +25,15 @@ async def decide_alert(alert_id: str) -> Decision:
     if existing:
         return existing
 
-    await asyncio.sleep(0.4)  # slight delay so the UI can show the agent "thinking"
-
-    decision = _make_decision(alert)
+    result = await _call_agent(alert.model_dump(mode="json"))
+    decision = Decision(
+        alert_id=result["alert_id"],
+        outcome=result["outcome"],
+        confidence=result["confidence"],
+        reasoning=result["reasoning"],
+        mcp_queries=[],  # mcp_queries will be populated when the Arize MCP layer is wired in
+        decided_at=datetime.now(timezone.utc),
+    )
     mock_data.decisions_by_alert[alert_id] = decision
 
     updated = alert.model_copy(update={"status": "decided"})

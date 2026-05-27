@@ -5,12 +5,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from routes import health, alerts, decisions, dispositions, healing
 from contextlib import asynccontextmanager
 from utils.exceptions import ExceptionBase 
+from log import logger
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    print("Sift Application is starting...")
+    logger.info("Sift Application is starting...")
     yield
-    print("Sift Application is shutting down...")
+    logger.info("Sift Application is shutting down...")
     
 
 app = FastAPI(title="Sift API", 

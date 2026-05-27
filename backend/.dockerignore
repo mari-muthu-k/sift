@@ -5,3 +5,6 @@ __pycache__
 .git
 .env
 *.egg-info
+credentials
+.adk
+.env.example
