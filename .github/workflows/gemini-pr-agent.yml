@@ -7,7 +7,7 @@ on:
 jobs:
   review:
     if: |
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request != null && contains(github.event.comment.body, '@gemini-cli /review')) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request != null && contains(github.event.comment.body, '@google-gemini /review')) ||
       (github.event_name == 'pull_request' && github.event.label.name == 'gemini-review')
     runs-on: ubuntu-latest
     permissions:
@@ -26,6 +26,6 @@ jobs:
             Review pull request #${{ github.event.issue.pull_request && github.event.issue.number || github.event.pull_request.number }} in ${{ github.repository }}.
             Additional direction from the user who triggered this review: "${{ github.event.comment.body }}"
             
-            Follow the skill's standard review structure, but weight your attention according to the user's direction above. If the user asked you to focus on a specific area, emphasize it. If they asked you to skip something, skip it. If the comment is just "@gemini" with no further instruction, run the standard review.
+            Follow the skill's standard review structure, but weight your attention according to the user's direction above. If the user asked you to focus on a specific area, emphasize it. If they asked you to skip something, skip it. If the comment is just "@google-gemini" with no further instruction, run the standard review.
           track_progress: true
           use_sticky_comment: true
