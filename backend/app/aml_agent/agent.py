@@ -8,6 +8,7 @@ from google.genai import types
 from .tools import check_sanctions, get_customer_baseline, assess_counterparty_risk, analyze_pattern
 from .prompts import SYSTEM_PROMPT, ADAPTIVE_PROMPT_BLOCK
 from models.decision import AgentDecision
+from log import logger
 
 try :
     _agent = Agent(
@@ -17,10 +18,10 @@ try :
     tools=[check_sanctions, get_customer_baseline, assess_counterparty_risk, analyze_pattern],
     output_schema=AgentDecision,
     )
-    print("Agent initialized successfully")
-    except Exception as e:
-        raise RuntimeError(f"Failed to initialize Agent: {e}")
-    print(f"Error initializing agent: {e}")
+    logger.info("Agent initialized successfully")
+except Exception as e:
+    logger.error(f"Failed to initialize Agent: {e}")
+    raise RuntimeError(f"Failed to initialize Agent: {e}")
 
 async def decide_alert(alert: dict) -> dict:
     session_service = InMemorySessionService()
