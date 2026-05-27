@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GEMINI_CLI_TRUST_WORKSPACE: 'true'
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN || github.token }}
+      GITHUB_TOKEN: ${{ secrets.GH_PAT }}
     permissions:
       contents: read
       pull-requests: write
