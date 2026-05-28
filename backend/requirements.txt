@@ -3,3 +3,5 @@ uvicorn[standard]>=0.23
 pydantic>=2.0
 google-adk
 google-cloud-aiplatform[agent_engines,adk]
+openinference-instrumentation-google-adk
+arize-phoenix-otel

@@ -1,4 +1,5 @@
 import json
+import os
 
 from google.adk.agents.llm_agent import Agent
 from google.adk.runners import Runner
@@ -7,8 +8,14 @@ from google.genai import types
 
 from .tools import check_sanctions, get_customer_baseline, assess_counterparty_risk, analyze_pattern
 from .prompts import SYSTEM_PROMPT, ADAPTIVE_PROMPT_BLOCK
+from .instrumentation import setup_tracing
 from models.decision import AgentDecision
 from log import logger
+
+_tracing_setup = False
+if not _tracing_setup:
+    setup_tracing(deployed=os.getenv("SIFT_DEPLOYED", "false").lower() == "true")
+    _tracing_setup = True
 
 try :
     _agent = Agent(
