@@ -1,6 +1,8 @@
 import json
 import os
 
+from phoenix_agent.instrumentation import setup_tracing
+
 from google.adk.agents.llm_agent import Agent
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
@@ -8,7 +10,6 @@ from google.genai import types
 
 from .tools import check_sanctions, get_customer_baseline, assess_counterparty_risk, analyze_pattern
 from .prompts import SYSTEM_PROMPT, ADAPTIVE_PROMPT_BLOCK
-from phoenix_agent.instrumentation import setup_tracing
 from models.decision import AgentDecision
 from log import logger
 

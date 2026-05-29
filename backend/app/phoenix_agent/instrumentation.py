@@ -1,7 +1,7 @@
 import os
 from contextlib import contextmanager
 from opentelemetry import context as otel_context, trace
-from opentelemetry.trace import INVALID_SPAN_CONTEXT, NonRecordingSpan, StatusCode
+from opentelemetry.trace import INVALID_SPAN_CONTEXT, NonRecordingSpan, StatusCode, Tracer
 from phoenix.otel import register
 
 # deployed=True uses an isolated provider; Agent Engine shuts down the global one during init
@@ -23,8 +23,7 @@ def event(name: str, **attributes):
 
 
 @contextmanager
-def span(name: str, **attributes):
-    tracer = trace.get_tracer(__name__)
+def span(tracer: Tracer, name: str, **attributes):
     with tracer.start_as_current_span(name) as s:
         for k, v in attributes.items():
             s.set_attribute(k, v)
@@ -37,8 +36,7 @@ def span(name: str, **attributes):
 
 
 @contextmanager
-def new_trace(name: str, **attributes):
-    tracer = trace.get_tracer(__name__)
+def new_trace(tracer: Tracer, name: str, **attributes):
     token = otel_context.attach(
         trace.set_span_in_context(NonRecordingSpan(INVALID_SPAN_CONTEXT))
     )
