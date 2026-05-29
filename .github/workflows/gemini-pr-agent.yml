@@ -53,6 +53,8 @@ jobs:
           gcp_project_id: ${{ vars.GOOGLE_CLOUD_PROJECT }}
           gcp_location: ${{ vars.GOOGLE_CLOUD_LOCATION }}
           use_vertex_ai: 'true'
+          gemini_debug: 'true'
+          upload_artifacts: 'true'
           github_pr_number: ${{ github.event.pull_request.number || github.event.issue.number }}
           settings: |-
             {
@@ -88,4 +90,6 @@ jobs:
             [
               "https://github.com/gemini-cli-extensions/code-review"
             ]
-          prompt: '/pr-code-review'
+          prompt: | 
+           /pr-code-review
+           IMPORTANT: After analyzing, you MUST call pull_request_review_write to submit the review. Do not leave the review in pending state. If you find no issues, submit a review with body "No issues found" and event type COMMENT.
