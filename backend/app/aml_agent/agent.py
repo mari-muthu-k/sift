@@ -1,4 +1,7 @@
 import json
+import os
+
+from phoenix_agent.instrumentation import setup_tracing
 
 from google.adk.agents.llm_agent import Agent
 from google.adk.runners import Runner
@@ -9,6 +12,8 @@ from .tools import check_sanctions, get_customer_baseline, assess_counterparty_r
 from .prompts import SYSTEM_PROMPT, ADAPTIVE_PROMPT_BLOCK
 from models.decision import AgentDecision
 from log import logger
+
+setup_tracing(deployed=os.getenv("SIFT_DEPLOYED", "false").lower() == "true")
 
 try :
     _agent = Agent(
