@@ -17,7 +17,6 @@ jobs:
     env:
       GEMINI_CLI_TRUST_WORKSPACE: 'true'
       GITHUB_TOKEN: ${{ secrets.GH_PAT }}
-      GOOGLE_GENAI_USE_VERTEXAI: 'true'
     permissions:
       contents: read
       pull-requests: write
@@ -35,6 +34,7 @@ jobs:
           gcp_project_id: ${{ vars.GOOGLE_CLOUD_PROJECT }}
           gcp_location: ${{ vars.GOOGLE_CLOUD_LOCATION }}
           github_pr_number: ${{ github.event.pull_request.number }}
+          use_vertex_ai: 'true'
           prompt: |
             Review pull request #${{ github.event.issue.pull_request && github.event.issue.number || github.event.pull_request.number }} in ${{ github.repository }}.
             Additional direction from the user who triggered this review: "${{ github.event.comment.body }}"
