@@ -78,7 +78,10 @@ jobs:
                 }
               },
               "tools": {
-                "core": []
+                "core": [
+                      "run_shell_command(cat)",
+                      "run_shell_command(grep)"
+                  ]
               }
             }
           extensions: |
