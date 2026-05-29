@@ -18,7 +18,9 @@ jobs:
       (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@google-gemini')) ||
       (github.event_name == 'pull_request' && github.event.label.name == 'gemini-review')
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    env:
+      GEMINI_CLI_TRUST_WORKSPACE: 'true'
+      GITHUB_TOKEN: ${{ secrets.GH_PAT }}
     permissions:
       contents: read
       pull-requests: write
@@ -26,70 +28,26 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: 'false'
-
-      - name: Prepare prompt context
-        shell: bash
-        run: |-
-          mkdir -p .gemini
-          jq -n \
-            --arg repo "${REPOSITORY}" \
-            --arg pr "${PULL_REQUEST_NUMBER}" \
-            --arg context "${ADDITIONAL_CONTEXT}" \
-            '{repository: $repo, pull_request_number: $pr, additional_context: $context}' > .gemini/context.json
-        env:
-          REPOSITORY: ${{ github.repository }}
-          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
-          ADDITIONAL_CONTEXT: ${{ github.event.comment.body }}
 
       - uses: google-github-actions/run-gemini-cli@v0
-        env:
-          GEMINI_CLI_TRUST_WORKSPACE: 'true'
-          GITHUB_TOKEN: ${{ secrets.GH_PAT }}
         with:
           gcp_workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           gcp_service_account: ${{ vars.SERVICE_ACCOUNT_EMAIL }}
           gcp_project_id: ${{ vars.GOOGLE_CLOUD_PROJECT }}
           gcp_location: ${{ vars.GOOGLE_CLOUD_LOCATION }}
+          github_pr_number: ${{ github.event.pull_request.number }}
           use_vertex_ai: 'true'
-          gemini_debug: 'true'
-          upload_artifacts: 'true'
-          github_pr_number: ${{ github.event.pull_request.number || github.event.issue.number }}
-          settings: |-
-            {
-              "model": {
-                "maxSessionTurns": 100
-              },
-              "mcpServers": {
-                "github": {
-                  "command": "docker",
-                  "args": [
-                    "run", "-i", "--rm",
-                    "-e", "GITHUB_PERSONAL_ACCESS_TOKEN",
-                    "ghcr.io/github/github-mcp-server:v0.27.0"
-                  ],
-                  "includeTools": [
-                    "add_comment_to_pending_review",
-                    "pull_request_read",
-                    "pull_request_review_write"
-                  ],
-                  "env": {
-                    "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
-                  }
-                }
-              },
-              "tools": {
-                "core": [
-                      "run_shell_command(cat)",
-                      "run_shell_command(grep)"
-                  ]
-              }
-            }
+          prompt: |
+            Review pull request #${{ github.event.issue.pull_request && github.event.issue.number || github.event.pull_request.number }} in ${{ github.repository }}.
+            Additional direction from the user who triggered this review: "${{ github.event.comment.body }}"
+            
+            Follow the skill's standard review structure, but weight your attention according to the user's direction above. If the user asked you to focus on a specific area, emphasize it. If they asked you to skip something, skip it. If the comment is just "@google-gemini" with no further instruction, run the standard review.
+            You MUST:
+            - Post a GitHub PR review using the GitHub review API in the PR or Issue comments
+            - Use pull_request_review_write to submit the review
+            - Include summary, strengths, concerns, and actionable suggestions
+            Do not respond silently.
           extensions: |
             [
               "https://github.com/gemini-cli-extensions/code-review"
             ]
-          prompt: | 
-           /pr-code-review
-           IMPORTANT: After analyzing, you MUST call pull_request_review_write to submit the review. Do not leave the review in pending state. If you find no issues, submit a review with body "No issues found" and event type COMMENT.
