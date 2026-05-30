@@ -6,11 +6,15 @@ from routes import health, alerts, decisions, dispositions, healing
 from contextlib import asynccontextmanager
 from utils.exceptions import ExceptionBase 
 from log import logger
+import agent_client
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await agent_client.startup()
     logger.info("Sift Application is starting...")
     yield
+    await agent_client.shutdown()
     logger.info("Sift Application is shutting down...")
     
 
