@@ -1,41 +1,15 @@
 # Cloud Build pipeline — deploys all three Sift services in dependency order.
+# Images are pre-built by the GitHub Actions build-images workflow and pushed
+# to Artifact Registry.  Cloud Build only deploys; it never builds from source.
 #
-# HOW SECRETS WORK HERE
-# ─────────────────────
-# There are two distinct mechanisms — neither stores a secret value in this file.
-#
-# 1. Runtime secrets (--set-secrets)
-#    Used for agent-service env vars like PHOENIX_API_KEY.
-#    Cloud Build passes only the Secret Manager reference ("phoenix-api-key:latest").
-#    Cloud Run resolves the actual value when the container starts, using the
-#    service account attached to that revision.  Cloud Build never sees the value.
-#    Prerequisite: the agent-service SA needs roles/secretmanager.secretAccessor
-#    on those secrets — the "grant-secret-access" step below handles this.
-#
-# 2. Build-time secrets (availableSecrets + secretEnv)
-#    Used only when a build step itself needs a secret (e.g. calling an external API
-#    during the build).  Not needed here, but the pattern looks like:
-#
-#      availableSecrets:
-#        secretManager:
-#          - versionName: projects/$PROJECT_ID/secrets/my-secret/versions/latest
-#            env: MY_SECRET
-#      steps:
-#        - name: gcr.io/google.com/cloudsdktool/cloud-sdk
-#          secretEnv: [MY_SECRET]
-#          args: [bash, -c, 'echo $$MY_SECRET']   # double-$ avoids substitution
+# Triggered by .github/workflows/build-images.yml after images are pushed.
+# The workflow passes _IMAGE_TAG (7-char git SHA) as a substitution.
 #
 # Manual trigger (run from repo root):
 #   gcloud builds submit \
+#     --no-source \
 #     --config gcp/cloudbuild.yaml \
-#     --substitutions _REGION=us-east1
-#
-# CI trigger:
-#   gcloud builds triggers create github \
-#     --repo-name=sift --repo-owner=YOUR_ORG \
-#     --branch-pattern='^main$' \
-#     --build-config=gcp/cloudbuild.yaml \
-#     --substitutions _REGION=us-central1
+#     --substitutions _REGION=us-central1,_IMAGE_TAG=<short-sha>
 #
 # $PROJECT_ID is injected automatically by Cloud Build.
 
@@ -44,6 +18,7 @@ substitutions:
   _AGENT_SERVICE: sift-agent
   _BACKEND_SERVICE: sift-backend
   _FRONTEND_SERVICE: sift-frontend
+  _IMAGE_TAG: latest  # overridden by build-images.yml with the 7-char git SHA
   # Service accounts — default names are computed at runtime if left empty.
   _AGENT_SA: ""    # defaults to sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com
   _BACKEND_SA: ""  # defaults to sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com
@@ -65,7 +40,7 @@ steps:
       - |
         _AGENT_SA="${_AGENT_SA:-sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com}"
         gcloud run deploy ${_AGENT_SERVICE} \
-          --source ./agent-service \
+          --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_AGENT_SERVICE}:${_IMAGE_TAG} \
           --region ${_REGION} \
           --platform managed \
           --no-allow-unauthenticated \
@@ -119,7 +94,7 @@ steps:
         _AGENT_URL=$(gcloud run services describe ${_AGENT_SERVICE} \
           --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
         gcloud run deploy ${_BACKEND_SERVICE} \
-          --source ./backend \
+          --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_BACKEND_SERVICE}:${_IMAGE_TAG} \
           --region ${_REGION} \
           --platform managed \
           --allow-unauthenticated \
@@ -138,11 +113,11 @@ steps:
         _BACKEND_URL=$(gcloud run services describe ${_BACKEND_SERVICE} \
           --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
         gcloud run deploy ${_FRONTEND_SERVICE} \
-          --source ./frontend \
+          --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_FRONTEND_SERVICE}:${_IMAGE_TAG} \
           --region ${_REGION} \
           --platform managed \
           --allow-unauthenticated \
-          --build-env-vars "VITE_API_URL=$_BACKEND_URL/api/v1" \
+          --set-env-vars "BACKEND_URL=$_BACKEND_URL/api/v1" \
           --project $PROJECT_ID
 
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
