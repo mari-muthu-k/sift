@@ -2,11 +2,9 @@ import os
 from utils.file import read_file
 from log import logger
 
-PROMPT_FILE_PATH = os.getenv("PROMPT_FILE_PATH")
-ADAPTIVE_PROMPT_FILE_PATH = os.getenv("ADAPTIVE_PROMPT_FILE_PATH")
-
-if not PROMPT_FILE_PATH or not ADAPTIVE_PROMPT_FILE_PATH:
-    raise ValueError("PROMPT_FILE_PATH and ADAPTIVE_PROMPT_FILE_PATH must be set")
+_dir = os.path.dirname(__file__)
+PROMPT_FILE_PATH = os.getenv("PROMPT_FILE_PATH", os.path.join(_dir, "prompts", "aml_prompt_v1.txt"))
+ADAPTIVE_PROMPT_FILE_PATH = os.getenv("ADAPTIVE_PROMPT_FILE_PATH", os.path.join(_dir, "prompts", "adaptive_prompt.txt"))
 
 try:
     SYSTEM_PROMPT = read_file(PROMPT_FILE_PATH).strip()

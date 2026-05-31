@@ -23,10 +23,7 @@ def _requirements() -> list[str]:
         return [
             line.strip()
             for line in f
-            if line.strip()
-            and not line.startswith("#")
-            and "phoenix" not in line.lower()
-            and "openinference" not in line.lower()
+            if line.strip() and not line.startswith("#")
         ]
 
 
@@ -85,11 +82,13 @@ def main() -> None:
 
     vertexai.init(project=args.project, location=args.location)
 
-    from agent.agent import root_agent  # noqa: E402 — sys.path extended above
+    from agent.agent import root_agent
 
     adk_app = reasoning_engines.AdkApp(agent=root_agent, enable_tracing=False)
     requirements = _requirements()
     extra_packages = [os.path.dirname(os.path.abspath(__file__))]
+
+    service_account = f"sift-agent-sa@{args.project}.iam.gserviceaccount.com"
 
     existing_name = _read_secret(args.project)
 
@@ -100,6 +99,7 @@ def main() -> None:
             reasoning_engine=adk_app,
             requirements=requirements,
             extra_packages=extra_packages,
+            service_account=service_account,
         )
     else:
         print("Creating new Agent Engine...")
@@ -108,6 +108,7 @@ def main() -> None:
             requirements=requirements,
             extra_packages=extra_packages,
             display_name="sift-aml-triage",
+            service_account=service_account,
         )
         _write_secret(args.project, remote_app.resource_name)
 

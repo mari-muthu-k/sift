@@ -48,6 +48,23 @@ gcloud artifacts repositories create sift \
   --description="Sift service images" \
   --project="${PROJECT_ID}" || echo "  Repository 'sift' already exists, skipping."
 
+# Grant sift-agent-sa access to Phoenix secrets so the agent fetches them at runtime.
+AGENT_SA="sift-agent-sa@${PROJECT_ID}.iam.gserviceaccount.com"
+echo "Granting sift-agent-sa secret access..."
+for SECRET in phoenix-api-key phoenix-collector-endpoint; do
+  gcloud secrets add-iam-policy-binding "${SECRET}" \
+    --member="serviceAccount:${AGENT_SA}" \
+    --role="roles/secretmanager.secretAccessor" \
+    --project="${PROJECT_ID}"
+  echo "  Granted ${SECRET}"
+done
+
+# sift-agent-sa needs Vertex AI access to call Gemini at Agent Engine runtime.
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${AGENT_SA}" \
+  --role="roles/aiplatform.user"
+echo "  Granted roles/aiplatform.user to sift-agent-sa"
+
 # Grant sift-backend-sa access to the Agent Engine resource name secret.
 # The secret is created by deploy_to_agent_engine.py on first run;
 # this binding must exist before the backend Cloud Run service reads it.

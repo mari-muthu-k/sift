@@ -1,5 +1,6 @@
 google-adk
 google-cloud-aiplatform[agent_engines,adk]
+google-cloud-secret-manager
 openinference-instrumentation-google-adk
 arize-phoenix-otel
 pydantic>=2.0

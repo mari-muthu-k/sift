@@ -57,7 +57,7 @@ jobs:
       - name: Deploy agent to Vertex AI Agent Engine
         run: |
           python agent-service/deploy_to_agent_engine.py \
-            --project ${{vars.GOOGLE_CLOUD_PROJECT}} \
+            --project ${{ vars.GOOGLE_CLOUD_PROJECT }} \
             --location us-central1
 
       - name: Trigger Cloud Build deployment
