@@ -42,11 +42,6 @@ jobs:
             Additional direction from the user who triggered this review: "${{ github.event.comment.body }}"
             
             Follow the skill's standard review structure, but weight your attention according to the user's direction above. If the user asked you to focus on a specific area, emphasize it. If they asked you to skip something, skip it. If the comment is just "@google-gemini" with no further instruction, run the standard review.
-            You MUST:
-            - Post a GitHub PR review using the GitHub review API in the PR or Issue comments
-            - Use pull_request_review_write to submit the review
-            - Include summary, strengths, concerns, and actionable suggestions
-            Do not respond silently.
           extensions: |
             [
               "https://github.com/gemini-cli-extensions/code-review"
