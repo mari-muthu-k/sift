@@ -42,7 +42,8 @@ jobs:
             Additional direction from the user who triggered this review: "${{ github.event.comment.body }}"
             
             Follow the skill's standard review structure, but weight your attention according to the user's direction above. If the user asked you to focus on a specific area, emphasize it. If they asked you to skip something, skip it. If the comment is just "@google-gemini" with no further instruction, run the standard review.
-            Review the PR and post the requested changes in the PR. If no change required, then approve the PR and comment "LGTM".
+            Review the PR and post the requested changes in the PR comments. If no change required, then approve the PR and comment "LGTM".
+            You must post your reviews in the PR comments.
           extensions: |
             [
               "https://github.com/gemini-cli-extensions/code-review"
