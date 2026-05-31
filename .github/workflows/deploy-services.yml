@@ -1,4 +1,4 @@
-name: Build and Deploy
+name: Deploy Services
 
 on:
   workflow_dispatch:
@@ -32,33 +32,14 @@ jobs:
         with:
           context: ./backend
           push: true
-          tags: us-central1-docker.pkg.dev/${{vars.GOOGLE_CLOUD_PROJECT}}/sift/sift-backend:${{ steps.tag.outputs.tag }}
+          tags: us-central1-docker.pkg.dev/${{ vars.GOOGLE_CLOUD_PROJECT }}/sift/sift-backend:${{ steps.tag.outputs.tag }}
 
       - name: Build and push frontend
         uses: docker/build-push-action@v5
         with:
           context: ./frontend
           push: true
-          tags: us-central1-docker.pkg.dev/${{vars.GOOGLE_CLOUD_PROJECT}}/sift/sift-frontend:${{ steps.tag.outputs.tag }}
-
-      - name: Set up Python for Agent Engine deploy
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install Agent Engine deploy dependencies
-        run: |
-          pip install --quiet \
-            google-adk \
-            "google-cloud-aiplatform[agent_engines,adk]>=1.87" \
-            google-cloud-secret-manager \
-            pydantic>=2.0
-
-      - name: Deploy agent to Vertex AI Agent Engine
-        run: |
-          python agent-service/deploy_to_agent_engine.py \
-            --project ${{ vars.GOOGLE_CLOUD_PROJECT }} \
-            --location us-central1
+          tags: us-central1-docker.pkg.dev/${{ vars.GOOGLE_CLOUD_PROJECT }}/sift/sift-frontend:${{ steps.tag.outputs.tag }}
 
       - name: Trigger Cloud Build deployment
         run: |
@@ -66,4 +47,4 @@ jobs:
             --no-source \
             --config gcp/cloudbuild.yaml \
             --substitutions _IMAGE_TAG=${{ steps.tag.outputs.tag }} \
-            --project ${{vars.GOOGLE_CLOUD_PROJECT}}
+            --project ${{ vars.GOOGLE_CLOUD_PROJECT }}

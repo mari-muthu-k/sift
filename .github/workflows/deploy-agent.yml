@@ -1,0 +1,40 @@
+name: Deploy Agent
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-agent:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --quiet \
+            google-adk \
+            "google-cloud-aiplatform[agent_engines,adk]>=1.87" \
+            google-cloud-secret-manager \
+            pydantic>=2.0
+
+      - name: Deploy agent to Vertex AI Agent Engine
+        run: |
+          python agent-service/deploy_to_agent_engine.py \
+            --project ${{ vars.GOOGLE_CLOUD_PROJECT }} \
+            --location us-central1
