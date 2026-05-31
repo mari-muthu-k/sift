@@ -20,7 +20,7 @@ for ROLE in \
   roles/logging.logWriter \
   roles/storage.admin \
   roles/cloudbuild.builds.editor \
-  roles/aiplatform.user; do
+  roles/aiplatform.admin; do
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
     --member="serviceAccount:${SA_EMAIL}" \
     --role="${ROLE}"

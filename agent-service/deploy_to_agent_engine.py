@@ -95,7 +95,12 @@ def main() -> None:
 
     adk_app = reasoning_engines.AdkApp(agent=root_agent, enable_tracing=False)
     requirements = _requirements()
-    extra_packages = [os.path.dirname(os.path.abspath(__file__))]
+
+    # chdir so that "." points to agent-service/ — the SDK zips the contents
+    # directly, making tools/, agent/, models/ importable at the top level
+    # inside Agent Engine without wrapping them in an agent-service/ directory.
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    extra_packages = ["."]
 
     existing_name = _read_secret(args.project)
 
