@@ -41,7 +41,6 @@ steps:
           --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION}" \
           --set-secrets "AGENT_ENGINE_RESOURCE_NAME=agent-engine-resource-name:latest" \
           --project $PROJECT_ID
-          --role="roles/aiplatform.user"
 
   # ── 2. frontend ──────────────────────────────────────────────────────────────
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk

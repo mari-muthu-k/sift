@@ -60,6 +60,13 @@ for SECRET in phoenix-api-key phoenix-collector-endpoint; do
   echo "  Granted ${SECRET}"
 done
 
+# Grant sift-backend-sa permission to call Vertex AI Agent Engine at runtime.
+echo "Granting sift-backend-sa Vertex AI access..."
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:sift-backend-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --role="roles/aiplatform.user"
+echo "  Granted roles/aiplatform.user to sift-backend-sa"
+
 # Grant sift-backend-sa access to the Agent Engine resource name secret.
 # The secret is created by deploy_to_agent_engine.py on first run;
 # this binding must exist before the backend Cloud Run service reads it.
