@@ -1,7 +1,5 @@
 import hashlib
 
-# TODO: replace with real lookups before production
-
 _SANCTIONS_KEYWORDS = {"shell", "holdings"}
 _SANCTIONS_COUNTRIES = {"KY", "PA", "VG", "MT"}
 
@@ -10,30 +8,21 @@ _COUNTRY_POOL = ["US", "GB", "DE", "FR", "CA", "AU", "JP", "SG", "CH", "NL"]
 
 
 def check_sanctions(counterparty: str, country: str) -> dict:
-    """
-    Screen a counterparty name and country against AML sanctions and risk indicators.
-    Returns whether the counterparty is flagged and the reason.
-    """
+    """Screen a counterparty name and country against AML sanctions and risk indicators."""
     lower = counterparty.lower()
     hits = []
-
     for kw in _SANCTIONS_KEYWORDS:
         if kw in lower:
             hits.append(f"counterparty name contains '{kw}'")
-
     if country in _SANCTIONS_COUNTRIES:
         hits.append(f"country {country} is in the elevated-risk jurisdiction list")
-
     if hits:
         return {"is_sanctioned": True, "reason": "; ".join(hits)}
     return {"is_sanctioned": False, "reason": "no sanctions or keyword matches found"}
 
 
 def get_customer_baseline(customer_id: str) -> dict:
-    """
-    Return the customer's typical transaction profile derived from their history.
-    Includes average transaction amount, typical number of distinct counterparties, and common destination countries.
-    """
+    """Return the customer's typical transaction profile derived from their history."""
     h = int(hashlib.md5(customer_id.encode()).hexdigest(), 16)
     average_amount = round(5000.0 + (h % 95000), 2)
     typical_counterparty_count = 3 + (h % 18)
@@ -46,7 +35,6 @@ def get_customer_baseline(customer_id: str) -> dict:
             common_countries.append(c)
         if len(common_countries) == 3:
             break
-
     return {
         "average_amount": average_amount,
         "typical_counterparty_count": typical_counterparty_count,
@@ -55,17 +43,12 @@ def get_customer_baseline(customer_id: str) -> dict:
 
 
 def assess_counterparty_risk(counterparty: str, country: str) -> dict:
-    """
-    Evaluate the structural and jurisdictional risk of a counterparty.
-    Returns a risk score between 0 and 1 and a list of contributing factors.
-    """
+    """Evaluate the structural and jurisdictional risk of a counterparty."""
     risk_score = 0.1
     factors = []
-
     if country in _HIGH_RISK_COUNTRIES:
         risk_score += 0.4
         factors.append(f"{country} is a high-risk or secrecy jurisdiction")
-
     lower = counterparty.lower()
     if "shell" in lower:
         risk_score += 0.35
@@ -76,18 +59,13 @@ def assess_counterparty_risk(counterparty: str, country: str) -> dict:
     if "capital" in lower or "finance" in lower or "global" in lower:
         risk_score += 0.05
         factors.append("generic financial name with no industry-specific identifiers")
-
     if not factors:
         factors.append("no elevated structural or jurisdictional risk factors detected")
-
     return {"risk_score": round(min(risk_score, 1.0), 3), "factors": factors}
 
 
 def analyze_pattern(customer_id: str, amount: float, typology: str) -> dict:
-    """
-    Assess whether the transaction amount and typology match a known high-risk AML pattern.
-    Returns a severity score between 0 and 1 and a plain-language note explaining the finding.
-    """
+    """Assess whether the transaction amount and typology match a known high-risk AML pattern."""
     if typology == "structuring" and 9000 <= amount <= 9999:
         return {
             "pattern_severity": 0.85,
@@ -97,7 +75,6 @@ def analyze_pattern(customer_id: str, amount: float, typology: str) -> dict:
                 "Threshold-avoidance structuring is a primary red flag."
             ),
         }
-
     if typology == "smurfing" and amount < 5000:
         return {
             "pattern_severity": 0.65,
@@ -106,7 +83,6 @@ def analyze_pattern(customer_id: str, amount: float, typology: str) -> dict:
                 "Isolated sub-$5,000 transfers are consistent with smurfing when part of a coordinated pattern across accounts."
             ),
         }
-
     if typology == "layering" and amount >= 50000:
         return {
             "pattern_severity": 0.70,
@@ -115,7 +91,6 @@ def analyze_pattern(customer_id: str, amount: float, typology: str) -> dict:
                 "Large cross-border payments with unclear commercial purpose are a core layering indicator."
             ),
         }
-
     if typology == "shell_company" and amount >= 100000:
         return {
             "pattern_severity": 0.75,
@@ -124,7 +99,6 @@ def analyze_pattern(customer_id: str, amount: float, typology: str) -> dict:
                 "High-value payments to entities with no verifiable business purpose require close scrutiny."
             ),
         }
-
     return {
         "pattern_severity": 0.25,
         "notes": (
@@ -132,3 +106,8 @@ def analyze_pattern(customer_id: str, amount: float, typology: str) -> dict:
             "Assess on the merits of counterparty and customer baseline data."
         ),
     }
+
+
+def get_tools() -> list:
+    # MCP extension point: append an MCPToolset here when the MCP layer is wired in.
+    return [check_sanctions, get_customer_baseline, assess_counterparty_risk, analyze_pattern]

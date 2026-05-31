@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 import mock_data
 from models.decision import Decision
-from aml_agent.agent import decide_alert as _call_agent
+from agent_client import decide_alert as _call_agent
 
 router = APIRouter()
 
