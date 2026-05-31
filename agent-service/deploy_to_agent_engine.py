@@ -88,8 +88,6 @@ def main() -> None:
     requirements = _requirements()
     extra_packages = [os.path.dirname(os.path.abspath(__file__))]
 
-    service_account = f"sift-agent-sa@{args.project}.iam.gserviceaccount.com"
-
     existing_name = _read_secret(args.project)
 
     if existing_name:
@@ -99,7 +97,6 @@ def main() -> None:
             reasoning_engine=adk_app,
             requirements=requirements,
             extra_packages=extra_packages,
-            service_account=service_account,
         )
     else:
         print("Creating new Agent Engine...")
@@ -108,7 +105,6 @@ def main() -> None:
             requirements=requirements,
             extra_packages=extra_packages,
             display_name="sift-aml-triage",
-            service_account=service_account,
         )
         _write_secret(args.project, remote_app.resource_name)
 
