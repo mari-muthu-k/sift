@@ -79,8 +79,17 @@ def main() -> None:
 
     import vertexai
     from vertexai.preview import reasoning_engines
+    from google.cloud import storage
 
-    vertexai.init(project=args.project, location=args.location)
+    staging_bucket = f"gs://{args.project}-agent-staging"
+
+    client = storage.Client(project=args.project)
+    bucket_name = args.project + "-agent-staging"
+    if not client.bucket(bucket_name).exists():
+        client.create_bucket(bucket_name, location=args.location)
+        print(f"Created staging bucket {staging_bucket}")
+
+    vertexai.init(project=args.project, location=args.location, staging_bucket=staging_bucket)
 
     from agent.agent import root_agent
 

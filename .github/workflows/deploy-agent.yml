@@ -31,6 +31,7 @@ jobs:
             google-adk \
             "google-cloud-aiplatform[agent_engines,adk]>=1.87" \
             google-cloud-secret-manager \
+            google-cloud-storage \
             pydantic>=2.0
 
       - name: Deploy agent to Vertex AI Agent Engine
