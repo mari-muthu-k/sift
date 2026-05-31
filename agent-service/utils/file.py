@@ -4,7 +4,7 @@ def read_file(file_path)->str:
     contents = ""
     try:
         with open(file_path, 'r',encoding="utf-8") as file:
-         contents = file.read()
+            contents = file.read()
     except UnicodeDecodeError:
         logger.warning("UTF-8 decoding failed, trying latin1.")
         with open(file_path, 'r', encoding="latin1") as f:
