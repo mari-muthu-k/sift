@@ -71,7 +71,7 @@ steps:
           --no-allow-unauthenticated \
           --no-cpu-throttling \
           --service-account "$_AGENT_SA" \
-          --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=1,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION},PROMPT_FILE_PATH=/app/agent/prompts/aml_prompt_v1.txt,ADAPTIVE_PROMPT_FILE_PATH=/app/agent/prompts/adaptive_prompt.txt,PHOENIX_PROJECT_NAME=aml-triage-agent" \
+          --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=1,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION},PROMPT_FILE_PATH=/app/agent/prompts/aml_prompt_v1.txt,ADAPTIVE_PROMPT_FILE_PATH=/app/agent/prompts/adaptive_prompt.txt,PHOENIX_PROJECT_NAME=Sift" \
           --set-secrets "PHOENIX_API_KEY=phoenix-api-key:latest,PHOENIX_COLLECTOR_ENDPOINT=phoenix-collector-endpoint:latest" \
           --project $PROJECT_ID
 
@@ -85,8 +85,8 @@ steps:
       - -c
       - |
         _AGENT_SA="${_AGENT_SA:-sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com}"
-        for SECRET in phoenix-api-key phoenix-collector-endpoint; do
-          gcloud secrets add-iam-policy-binding "$SECRET" \
+        for _SECRET in phoenix-api-key phoenix-collector-endpoint; do
+          gcloud secrets add-iam-policy-binding "$_SECRET" \
             --member "serviceAccount:$_AGENT_SA" \
             --role roles/secretmanager.secretAccessor \
             --project $PROJECT_ID
@@ -115,16 +115,16 @@ steps:
       - bash
       - -c
       - |
-        BACKEND_SA="${_BACKEND_SA:-sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com}"
-        AGENT_URL=$(gcloud run services describe ${_AGENT_SERVICE} \
+        _BACKEND_SA="${_BACKEND_SA:-sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com}"
+        _AGENT_URL=$(gcloud run services describe ${_AGENT_SERVICE} \
           --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
         gcloud run deploy ${_BACKEND_SERVICE} \
           --source ./backend \
           --region ${_REGION} \
           --platform managed \
           --allow-unauthenticated \
-          --service-account "$BACKEND_SA" \
-          --set-env-vars "AGENT_SERVICE_URL=$AGENT_URL" \
+          --service-account "$_BACKEND_SA" \
+          --set-env-vars "AGENT_SERVICE_URL=$_AGENT_URL" \
           --project $PROJECT_ID
 
   # ── 3. frontend ──────────────────────────────────────────────────────────────
@@ -135,14 +135,14 @@ steps:
       - bash
       - -c
       - |
-        BACKEND_URL=$(gcloud run services describe ${_BACKEND_SERVICE} \
+        _BACKEND_URL=$(gcloud run services describe ${_BACKEND_SERVICE} \
           --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
         gcloud run deploy ${_FRONTEND_SERVICE} \
           --source ./frontend \
           --region ${_REGION} \
           --platform managed \
           --allow-unauthenticated \
-          --build-env-vars "VITE_API_URL=$BACKEND_URL/api/v1" \
+          --build-env-vars "VITE_API_URL=$_BACKEND_URL/api/v1" \
           --project $PROJECT_ID
 
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
@@ -152,9 +152,9 @@ steps:
       - bash
       - -c
       - |
-        FRONTEND_URL=$(gcloud run services describe ${_FRONTEND_SERVICE} \
+        _FRONTEND_URL=$(gcloud run services describe ${_FRONTEND_SERVICE} \
           --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
         gcloud run services update ${_BACKEND_SERVICE} \
           --region ${_REGION} \
-          --update-env-vars "FRONTEND_ORIGIN=$FRONTEND_URL" \
+          --update-env-vars "FRONTEND_ORIGIN=$_FRONTEND_URL" \
           --project $PROJECT_ID
