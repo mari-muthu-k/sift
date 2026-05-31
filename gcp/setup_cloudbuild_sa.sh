@@ -19,7 +19,8 @@ for ROLE in \
   roles/artifactregistry.admin \
   roles/logging.logWriter \
   roles/storage.admin \
-  roles/cloudbuild.builds.editor; do
+  roles/cloudbuild.builds.editor \
+  roles/aiplatform.user; do
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
     --member="serviceAccount:${SA_EMAIL}" \
     --role="${ROLE}"
@@ -47,7 +48,18 @@ gcloud artifacts repositories create sift \
   --description="Sift service images" \
   --project="${PROJECT_ID}" || echo "  Repository 'sift' already exists, skipping."
 
+# Grant sift-backend-sa access to the Agent Engine resource name secret.
+# The secret is created by deploy_to_agent_engine.py on first run;
+# this binding must exist before the backend Cloud Run service reads it.
+echo "Granting sift-backend-sa access to agent-engine-resource-name secret..."
+gcloud secrets add-iam-policy-binding agent-engine-resource-name \
+  --member="serviceAccount:sift-backend-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor" \
+  --project="${PROJECT_ID}" || echo "  (secret may not exist yet — re-run after first agent deploy)"
+
 echo ""
 echo "Done. Next steps:"
 echo "  1. Set the SA on your Cloud Build trigger: ${SA_EMAIL}"
-echo "  2. Set GitHub Actions variable SERVICE_ACCOUNT_EMAIL=${SA_EMAIL}"
+echo "  2. Set GitHub Actions variable GCP_DEPLOY_SA=${SA_EMAIL}"
+echo "  3. Run deploy_to_agent_engine.py once to create the agent-engine-resource-name secret,"
+echo "     then re-run this script (or the add-iam-policy-binding above) to grant backend access."

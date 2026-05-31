@@ -1,4 +1,6 @@
-# Cloud Build pipeline — deploys all three Sift services in dependency order.
+# Cloud Build pipeline — deploys backend and frontend in dependency order.
+# The agent is deployed to Vertex AI Agent Engine by the GitHub Actions workflow
+# (agent-service/deploy_to_agent_engine.py) before this pipeline runs.
 # Images are pre-built by the GitHub Actions build-images workflow and pushed
 # to Artifact Registry.  Cloud Build only deploys; it never builds from source.
 #
@@ -15,7 +17,6 @@
 
 substitutions:
   _REGION: us-central1
-  _AGENT_SERVICE: sift-agent
   _BACKEND_SERVICE: sift-backend
   _FRONTEND_SERVICE: sift-frontend
   _IMAGE_TAG: latest
@@ -24,73 +25,25 @@ options:
   logging: CLOUD_LOGGING_ONLY
 
 steps:
-  # ── 1. agent-service ─────────────────────────────────────────────────────────
-  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
-    id: deploy-agent-service
-    args:
-      - bash
-      - -c
-      - |
-        gcloud run deploy ${_AGENT_SERVICE} \
-          --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_AGENT_SERVICE}:${_IMAGE_TAG} \
-          --region ${_REGION} \
-          --platform managed \
-          --no-allow-unauthenticated \
-          --no-cpu-throttling \
-          --service-account "sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com" \
-          --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=1,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION},PROMPT_FILE_PATH=/app/prompts/aml_prompt_v1.txt,ADAPTIVE_PROMPT_FILE_PATH=/app/prompts/adaptive_prompt.txt,PHOENIX_PROJECT_NAME=Sift" \
-          --set-secrets "PHOENIX_API_KEY=phoenix-api-key:latest,PHOENIX_COLLECTOR_ENDPOINT=phoenix-collector-endpoint:latest" \
-          --project $PROJECT_ID
-
-  # Grant the agent-service SA permission to read secrets at runtime.
-  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
-    id: grant-secret-access
-    waitFor: [deploy-agent-service]
-    args:
-      - bash
-      - -c
-      - |
-        for SECRET in phoenix-api-key phoenix-collector-endpoint; do
-          gcloud secrets add-iam-policy-binding $$SECRET \
-            --member "serviceAccount:sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com" \
-            --role roles/secretmanager.secretAccessor \
-            --project $PROJECT_ID
-        done
-
-  # Grant the backend SA permission to invoke agent-service (ID-token auth).
-  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
-    id: grant-backend-invoker
-    waitFor: [deploy-agent-service]
-    args:
-      - bash
-      - -c
-      - |
-        gcloud run services add-iam-policy-binding ${_AGENT_SERVICE} \
-          --region ${_REGION} \
-          --member "serviceAccount:sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
-          --role roles/run.invoker \
-          --project $PROJECT_ID
-
-  # ── 2. backend-service ───────────────────────────────────────────────────────
+  # ── 1. backend-service ───────────────────────────────────────────────────────
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
     id: deploy-backend-service
-    waitFor: [grant-secret-access, grant-backend-invoker]
     args:
       - bash
       - -c
       - |
-        AGENT_URL=$$(gcloud run services describe ${_AGENT_SERVICE} \
-          --region ${_REGION} --project $PROJECT_ID --format 'value(status.url)')
         gcloud run deploy ${_BACKEND_SERVICE} \
           --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_BACKEND_SERVICE}:${_IMAGE_TAG} \
           --region ${_REGION} \
           --platform managed \
           --allow-unauthenticated \
           --service-account "sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
-          --set-env-vars "AGENT_SERVICE_URL=$$AGENT_URL" \
+          --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION}" \
+          --set-secrets "AGENT_ENGINE_RESOURCE_NAME=agent-engine-resource-name:latest" \
           --project $PROJECT_ID
+          --role="roles/aiplatform.user"
 
-  # ── 3. frontend ──────────────────────────────────────────────────────────────
+  # ── 2. frontend ──────────────────────────────────────────────────────────────
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
     id: deploy-frontend
     waitFor: [deploy-backend-service]
@@ -100,6 +53,12 @@ steps:
       - |
         BACKEND_URL=$$(gcloud run services describe ${_BACKEND_SERVICE} \
           --region ${_REGION} --project $PROJECT_ID --format 'value(status.url)')
+        until [[ "$$BACKEND_URL" != *"{{"* ]]; do
+          echo "Waiting for backend URL to resolve (got $$BACKEND_URL)..."
+          sleep 5
+          BACKEND_URL=$$(gcloud run services describe ${_BACKEND_SERVICE} \
+            --region ${_REGION} --project $PROJECT_ID --format 'value(status.url)')
+        done
         gcloud run deploy ${_FRONTEND_SERVICE} \
           --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_FRONTEND_SERVICE}:${_IMAGE_TAG} \
           --region ${_REGION} \
@@ -117,6 +76,12 @@ steps:
       - |
         FRONTEND_URL=$$(gcloud run services describe ${_FRONTEND_SERVICE} \
           --region ${_REGION} --project $PROJECT_ID --format 'value(status.url)')
+        until [[ "$$FRONTEND_URL" != *"{{"* ]]; do
+          echo "Waiting for frontend URL to resolve (got $$FRONTEND_URL)..."
+          sleep 5
+          FRONTEND_URL=$$(gcloud run services describe ${_FRONTEND_SERVICE} \
+            --region ${_REGION} --project $PROJECT_ID --format 'value(status.url)')
+        done
         gcloud run services update ${_BACKEND_SERVICE} \
           --region ${_REGION} \
           --update-env-vars "FRONTEND_ORIGIN=$$FRONTEND_URL" \
