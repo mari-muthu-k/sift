@@ -16,6 +16,7 @@ WORKDIR /app
 COPY . .
 
 ENV PORT=8080
+ENV PYTHONPATH="/app/agent"
 # adk api_server discovers agent/ (root_agent) from WORKDIR /app.
 # Instrumentation is initialized inside agent/agent.py at import time.
 CMD ["sh", "-c", "adk api_server --host 0.0.0.0 --port ${PORT}"]

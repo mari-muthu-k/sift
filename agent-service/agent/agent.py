@@ -1,11 +1,9 @@
-import logging
 from instrumentation import setup_agent_tracing
 from google.adk.agents.llm_agent import Agent
-from .tools import get_tools
-from .prompts import SYSTEM_PROMPT, ADAPTIVE_PROMPT_BLOCK
-from .models import AgentDecision
-
-logger = logging.getLogger(__name__)
+from tools import get_tools
+from prompts import SYSTEM_PROMPT, ADAPTIVE_PROMPT_BLOCK
+from models import AgentDecision
+from log import logger
 
 setup_agent_tracing()
 
