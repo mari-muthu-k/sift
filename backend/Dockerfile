@@ -13,9 +13,9 @@ FROM python:3.13-slim
 COPY --from=builder /venv /venv
 ENV PATH="/venv/bin:$PATH"
 
-WORKDIR /workspace
-COPY ./app /workspace/app
+WORKDIR /app
+COPY ./app/ /app/
 
 # Cloud Run sets $PORT; default to 8000 for local use
 ENV PORT=8000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT}"]
