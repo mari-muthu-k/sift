@@ -63,14 +63,14 @@ steps:
       - bash
       - -c
       - |
-        AGENT_SA="${_AGENT_SA:-sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com}"
+        _AGENT_SA="${_AGENT_SA:-sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com}"
         gcloud run deploy ${_AGENT_SERVICE} \
           --source ./agent-service \
           --region ${_REGION} \
           --platform managed \
           --no-allow-unauthenticated \
           --no-cpu-throttling \
-          --service-account "$AGENT_SA" \
+          --service-account "$_AGENT_SA" \
           --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=1,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION},PROMPT_FILE_PATH=/app/agent/prompts/aml_prompt_v1.txt,ADAPTIVE_PROMPT_FILE_PATH=/app/agent/prompts/adaptive_prompt.txt,PHOENIX_PROJECT_NAME=aml-triage-agent" \
           --set-secrets "PHOENIX_API_KEY=phoenix-api-key:latest,PHOENIX_COLLECTOR_ENDPOINT=phoenix-collector-endpoint:latest" \
           --project $PROJECT_ID
@@ -84,10 +84,10 @@ steps:
       - bash
       - -c
       - |
-        AGENT_SA="${_AGENT_SA:-sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com}"
+        _AGENT_SA="${_AGENT_SA:-sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com}"
         for SECRET in phoenix-api-key phoenix-collector-endpoint; do
           gcloud secrets add-iam-policy-binding "$SECRET" \
-            --member "serviceAccount:$AGENT_SA" \
+            --member "serviceAccount:$_AGENT_SA" \
             --role roles/secretmanager.secretAccessor \
             --project $PROJECT_ID
         done
@@ -100,10 +100,10 @@ steps:
       - bash
       - -c
       - |
-        BACKEND_SA="${_BACKEND_SA:-sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com}"
+        _BACKEND_SA="${_BACKEND_SA:-sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com}"
         gcloud run services add-iam-policy-binding ${_AGENT_SERVICE} \
           --region ${_REGION} \
-          --member "serviceAccount:$BACKEND_SA" \
+          --member "serviceAccount:$_BACKEND_SA" \
           --role roles/run.invoker \
           --project $PROJECT_ID
 
