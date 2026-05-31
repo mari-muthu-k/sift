@@ -38,7 +38,7 @@ steps:
           --no-allow-unauthenticated \
           --no-cpu-throttling \
           --service-account "sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com" \
-          --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=1,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION},PROMPT_FILE_PATH=/app/agent/prompts/aml_prompt_v1.txt,ADAPTIVE_PROMPT_FILE_PATH=/app/agent/prompts/adaptive_prompt.txt,PHOENIX_PROJECT_NAME=Sift" \
+          --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=1,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION},PROMPT_FILE_PATH=/app/prompts/aml_prompt_v1.txt,ADAPTIVE_PROMPT_FILE_PATH=/app/prompts/adaptive_prompt.txt,PHOENIX_PROJECT_NAME=Sift" \
           --set-secrets "PHOENIX_API_KEY=phoenix-api-key:latest,PHOENIX_COLLECTOR_ENDPOINT=phoenix-collector-endpoint:latest" \
           --project $PROJECT_ID
 
