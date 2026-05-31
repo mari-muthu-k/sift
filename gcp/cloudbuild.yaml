@@ -20,8 +20,12 @@ substitutions:
   _FRONTEND_SERVICE: sift-frontend
   _IMAGE_TAG: latest  # overridden by build-images.yml with the 7-char git SHA
   # Service accounts — default names are computed at runtime if left empty.
-  _AGENT_SA: ""    # defaults to sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com
-  _BACKEND_SA: ""  # defaults to sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com
+  _AGENT_SA: ""       # defaults to sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com
+  _BACKEND_SA: ""     # defaults to sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com
+  # Service URLs — auto-fetched from Cloud Run at runtime if left empty.
+  _AGENT_URL: ""      # fetched after deploy-agent-service
+  _BACKEND_URL: ""    # fetched after deploy-backend-service
+  _FRONTEND_URL: ""   # fetched after deploy-frontend
 
 options:
   logging: CLOUD_LOGGING_ONLY
@@ -60,8 +64,8 @@ steps:
       - -c
       - |
         _AGENT_SA="${_AGENT_SA:-sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com}"
-        for SECRET in phoenix-api-key phoenix-collector-endpoint; do
-          gcloud secrets add-iam-policy-binding "$SECRET" \
+        for _SECRET in phoenix-api-key phoenix-collector-endpoint; do
+          gcloud secrets add-iam-policy-binding "$_SECRET" \
             --member "serviceAccount:$_AGENT_SA" \
             --role roles/secretmanager.secretAccessor \
             --project $PROJECT_ID
@@ -91,8 +95,8 @@ steps:
       - -c
       - |
         _BACKEND_SA="${_BACKEND_SA:-sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com}"
-        AGENT_URL=$(gcloud run services describe ${_AGENT_SERVICE} \
-          --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
+        AGENT_URL="${_AGENT_URL:-$(gcloud run services describe ${_AGENT_SERVICE} \
+          --region ${_REGION} --project $PROJECT_ID --format 'value(status.url)')}"
         gcloud run deploy ${_BACKEND_SERVICE} \
           --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_BACKEND_SERVICE}:${_IMAGE_TAG} \
           --region ${_REGION} \
@@ -110,8 +114,8 @@ steps:
       - bash
       - -c
       - |
-        BACKEND_URL=$(gcloud run services describe ${_BACKEND_SERVICE} \
-          --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
+        BACKEND_URL="${_BACKEND_URL:-$(gcloud run services describe ${_BACKEND_SERVICE} \
+          --region ${_REGION} --project $PROJECT_ID --format 'value(status.url)')}"
         gcloud run deploy ${_FRONTEND_SERVICE} \
           --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_FRONTEND_SERVICE}:${_IMAGE_TAG} \
           --region ${_REGION} \
@@ -127,8 +131,8 @@ steps:
       - bash
       - -c
       - |
-        FRONTEND_URL=$(gcloud run services describe ${_FRONTEND_SERVICE} \
-          --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
+        FRONTEND_URL="${_FRONTEND_URL:-$(gcloud run services describe ${_FRONTEND_SERVICE} \
+          --region ${_REGION} --project $PROJECT_ID --format 'value(status.url)')}"
         gcloud run services update ${_BACKEND_SERVICE} \
           --region ${_REGION} \
           --update-env-vars "FRONTEND_ORIGIN=$FRONTEND_URL" \
