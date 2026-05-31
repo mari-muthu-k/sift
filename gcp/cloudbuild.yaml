@@ -60,8 +60,8 @@ steps:
       - -c
       - |
         _AGENT_SA="${_AGENT_SA:-sift-agent-sa@$PROJECT_ID.iam.gserviceaccount.com}"
-        for _SECRET in phoenix-api-key phoenix-collector-endpoint; do
-          gcloud secrets add-iam-policy-binding "$_SECRET" \
+        for SECRET in phoenix-api-key phoenix-collector-endpoint; do
+          gcloud secrets add-iam-policy-binding "$SECRET" \
             --member "serviceAccount:$_AGENT_SA" \
             --role roles/secretmanager.secretAccessor \
             --project $PROJECT_ID
@@ -91,7 +91,7 @@ steps:
       - -c
       - |
         _BACKEND_SA="${_BACKEND_SA:-sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com}"
-        _AGENT_URL=$(gcloud run services describe ${_AGENT_SERVICE} \
+        AGENT_URL=$(gcloud run services describe ${_AGENT_SERVICE} \
           --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
         gcloud run deploy ${_BACKEND_SERVICE} \
           --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_BACKEND_SERVICE}:${_IMAGE_TAG} \
@@ -99,7 +99,7 @@ steps:
           --platform managed \
           --allow-unauthenticated \
           --service-account "$_BACKEND_SA" \
-          --set-env-vars "AGENT_SERVICE_URL=$_AGENT_URL" \
+          --set-env-vars "AGENT_SERVICE_URL=$AGENT_URL" \
           --project $PROJECT_ID
 
   # ── 3. frontend ──────────────────────────────────────────────────────────────
@@ -110,14 +110,14 @@ steps:
       - bash
       - -c
       - |
-        _BACKEND_URL=$(gcloud run services describe ${_BACKEND_SERVICE} \
+        BACKEND_URL=$(gcloud run services describe ${_BACKEND_SERVICE} \
           --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
         gcloud run deploy ${_FRONTEND_SERVICE} \
           --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_FRONTEND_SERVICE}:${_IMAGE_TAG} \
           --region ${_REGION} \
           --platform managed \
           --allow-unauthenticated \
-          --set-env-vars "BACKEND_URL=$_BACKEND_URL/api/v1" \
+          --set-env-vars "BACKEND_URL=$BACKEND_URL/api/v1" \
           --project $PROJECT_ID
 
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
@@ -127,9 +127,9 @@ steps:
       - bash
       - -c
       - |
-        _FRONTEND_URL=$(gcloud run services describe ${_FRONTEND_SERVICE} \
+        FRONTEND_URL=$(gcloud run services describe ${_FRONTEND_SERVICE} \
           --region ${_REGION} --project $PROJECT_ID --format "value(status.url)")
         gcloud run services update ${_BACKEND_SERVICE} \
           --region ${_REGION} \
-          --update-env-vars "FRONTEND_ORIGIN=$_FRONTEND_URL" \
+          --update-env-vars "FRONTEND_ORIGIN=$FRONTEND_URL" \
           --project $PROJECT_ID
