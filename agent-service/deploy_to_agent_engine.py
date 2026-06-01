@@ -1,15 +1,8 @@
 #!/usr/bin/env python3
-"""Deploy or update the sift AML triage agent to Vertex AI Agent Engine.
-
-Run from repo root:
-    python agent-service/deploy_to_agent_engine.py \
-        --project sift-497516 \
-        --location us-central1
-"""
-
 import argparse
 import os
 import sys
+
 
 # Make agent-service modules (agent/, tools/, models/, ...) importable.
 sys.path.insert(0, os.path.dirname(__file__))
@@ -17,7 +10,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 _SECRET_ID = "agent-engine-resource-name"
 
 
-def _requirements() -> list[str]:
+def requirements() -> list[str]:
     req_path = os.path.join(os.path.dirname(__file__), "requirements.txt")
     with open(req_path) as f:
         return [
@@ -27,7 +20,7 @@ def _requirements() -> list[str]:
         ]
 
 
-def _read_secret(project_id: str) -> str | None:
+def read_secret(project_id: str) -> str | None:
     from google.cloud import secretmanager
     from google.api_core.exceptions import NotFound
 
@@ -43,7 +36,7 @@ def _read_secret(project_id: str) -> str | None:
         return None
 
 
-def _write_secret(project_id: str, value: str) -> None:
+def write_secret(project_id: str, value: str) -> None:
     from google.cloud import secretmanager
     from google.api_core.exceptions import AlreadyExists
 
@@ -94,7 +87,7 @@ def main() -> None:
     from agent.agent import root_agent
 
     adk_app = reasoning_engines.AdkApp(agent=root_agent, enable_tracing=False)
-    requirements = _requirements()
+    requirements = requirements()
 
     # chdir so that "." points to agent-service/ — the SDK zips the contents
     # directly, making tools/, agent/, models/ importable at the top level
@@ -102,7 +95,7 @@ def main() -> None:
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
     extra_packages = ["."]
 
-    existing_name = _read_secret(args.project)
+    existing_name = read_secret(args.project)
 
     if existing_name:
         print(f"Updating existing Agent Engine: {existing_name}")
@@ -120,7 +113,7 @@ def main() -> None:
             extra_packages=extra_packages,
             display_name="sift-aml-triage",
         )
-        _write_secret(args.project, remote_app.resource_name)
+        write_secret(args.project, remote_app.resource_name)
 
     print(f"Agent Engine resource name: {remote_app.resource_name}")
 
