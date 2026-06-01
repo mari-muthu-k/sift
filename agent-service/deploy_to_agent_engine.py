@@ -87,7 +87,7 @@ def main() -> None:
     from agent.agent import root_agent
 
     adk_app = reasoning_engines.AdkApp(agent=root_agent, enable_tracing=False)
-    requirements = requirements()
+    reqs = requirements()
 
     # chdir so that "." points to agent-service/ — the SDK zips the contents
     # directly, making tools/, agent/, models/ importable at the top level
@@ -102,14 +102,14 @@ def main() -> None:
         remote_app = reasoning_engines.ReasoningEngine(existing_name)
         remote_app = remote_app.update(
             reasoning_engine=adk_app,
-            requirements=requirements,
+            requirements=reqs,
             extra_packages=extra_packages,
         )
     else:
         print("Creating new Agent Engine...")
         remote_app = reasoning_engines.ReasoningEngine.create(
             adk_app,
-            requirements=requirements,
+            requirements=reqs,
             extra_packages=extra_packages,
             display_name="sift-aml-triage",
         )

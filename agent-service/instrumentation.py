@@ -1,7 +1,5 @@
 import os
-import logging
-
-logger = logging.getLogger(__name__)
+from log import logger
 
 
 def fetch_secret(project: str, secret_id: str) -> str | None:
