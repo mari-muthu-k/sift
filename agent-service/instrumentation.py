@@ -4,7 +4,6 @@ from contextlib import contextmanager
 from opentelemetry import context as otel_context, trace
 from opentelemetry.trace import INVALID_SPAN_CONTEXT, NonRecordingSpan, StatusCode, Tracer
 from phoenix.otel import register
-from utils.mode import is_dev_mode
 
 def fetch_secret(project: str, secret_id: str) -> str | None:
     try:
@@ -24,11 +23,14 @@ def setup_agent_tracing():
 
         api_key = os.getenv("PHOENIX_API_KEY") or fetch_secret(project, "phoenix-api-key")
         endpoint = os.getenv("PHOENIX_COLLECTOR_ENDPOINT") or fetch_secret(project, "phoenix-collector-endpoint")
+        
+        logger.info("Setting up Phoenix tracing with endpoint=%s", endpoint or "default")
+        logger.info("Setting up Phoenix tracing with API key: %s", "..." if api_key else "None")
 
         if api_key:
-            os.environ["PHOENIX_API_KEY"] = api_key
+           os.environ.setdefault("PHOENIX_API_KEY", api_key)
         if endpoint:
-            os.environ["PHOENIX_COLLECTOR_ENDPOINT"] = endpoint
+           os.environ.setdefault("PHOENIX_COLLECTOR_ENDPOINT", endpoint)
 
         phoenix_project = os.getenv("PHOENIX_PROJECT_NAME", "Sift")
 
@@ -36,7 +38,9 @@ def setup_agent_tracing():
         tp = register(
             project_name=phoenix_project,
             auto_instrument=True,
-            set_global_tracer_provider=is_dev_mode(),
+            set_global_tracer_provider=True,
+            api_key=api_key,
+            endpoint=endpoint,
         )
         logger.info("Phoenix tracing initialized (project=%s)", phoenix_project)
         return tp
