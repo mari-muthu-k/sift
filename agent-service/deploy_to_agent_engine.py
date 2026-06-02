@@ -64,11 +64,25 @@ def write_secret(project_id: str, value: str) -> None:
     print(f"Stored resource name in secret {_SECRET_ID}")
 
 
+def load_env_file(path: str) -> None:
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            os.environ.setdefault(key.strip(), value.strip())
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--project", required=True)
     parser.add_argument("--location", default="us-central1")
+    parser.add_argument("--env-file", metavar="FILE", help="optional .env file to load before deploying")
     args = parser.parse_args()
+
+    if args.env_file:
+        load_env_file(args.env_file)
 
     import vertexai
     from vertexai.preview import reasoning_engines
@@ -86,7 +100,7 @@ def main() -> None:
 
     from agent.agent import root_agent
 
-    adk_app = reasoning_engines.AdkApp(agent=root_agent, enable_tracing=True)
+    adk_app = reasoning_engines.AdkApp(agent=root_agent, enable_tracing=False)
     reqs = requirements()
 
     # chdir so that "." points to agent-service/ — the SDK zips the contents
