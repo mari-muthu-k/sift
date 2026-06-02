@@ -86,7 +86,7 @@ def main() -> None:
 
     from agent.agent import root_agent
 
-    adk_app = reasoning_engines.AdkApp(agent=root_agent, enable_tracing=False)
+    adk_app = reasoning_engines.AdkApp(agent=root_agent, enable_tracing=True)
     reqs = requirements()
 
     # chdir so that "." points to agent-service/ — the SDK zips the contents
