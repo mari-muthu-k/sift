@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from opentelemetry import context as otel_context, trace
 from opentelemetry.trace import INVALID_SPAN_CONTEXT, NonRecordingSpan, StatusCode, Tracer
 from phoenix.otel import register
+from utils.mode import is_dev_mode
 
 def fetch_secret(project: str, secret_id: str) -> str | None:
     try:
@@ -35,7 +36,7 @@ def setup_agent_tracing():
         tp = register(
             project_name=phoenix_project,
             auto_instrument=True,
-            set_global_tracer_provider=True if os.getenv("IS_DEV") else False,
+            set_global_tracer_provider=is_dev_mode(),
         )
         logger.info("Phoenix tracing initialized (project=%s)", phoenix_project)
         return tp

@@ -7,8 +7,8 @@ import httpx
 from log import logger
 from models.decision import AgentDecision
 from utils.parse import get_llm_answer
+from utils.mode import is_dev_mode
 
-IS_DEV = os.getenv("IS_DEV", "").lower() in ("1", "true", "yes")
 AGENT_URL = os.getenv("AGENT_URL", "http://localhost:8080")
 _ADK_APP = "agent"
 _ADK_USER = "system"
@@ -18,7 +18,7 @@ remote_app = None
 
 async def startup() -> None:
     global remote_app
-    if IS_DEV:
+    if is_dev_mode():
         logger.info("Dev mode: agent calls routed to %s", AGENT_URL)
         return
     import vertexai
@@ -73,7 +73,7 @@ def _call_remote_agent(message: str):
 async def decide_alert(alert: dict, session_id: str = None) -> dict:
     message = f"Triage this AML alert:\n\n{json.dumps(alert, indent=2, default=str)}"
 
-    if IS_DEV:
+    if is_dev_mode():
         text, session_id = await run_agent(message)
     else:
         if remote_app is None:
