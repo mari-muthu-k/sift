@@ -1,43 +1,222 @@
-# Sift
+# Sift — AML Alert Triage System
 
-AML alert triage tool. Pulls financial crime alerts, surfaces them in a queue, and (eventually) runs an agent to recommend a disposition.
-
-## running locally
+AI-powered anti-money-laundering alert triage. A React frontend talks to a FastAPI backend which delegates triage decisions to an ADK agent running on Vertex AI Agent Engine, with Phoenix/OTEL tracing via Arize.
 
 ```
-git clone <repo>
+Browser → Frontend (Cloud Run)
+        → Backend  (Cloud Run)  → Vertex AI Agent Engine
+                                     └─ ADK agent (gemini-2.5-flash)
+                                     └─ Phoenix tracing → Arize
+```
+
+Built for the [Google Cloud Rapid Agent Hackathon](https://rapid-agent.devpost.com/) — Arize track. Deadline: **June 11, 2026**.
+
+---
+
+## Architecture
+
+| Service | Runtime | Description |
+|---|---|---|
+| `frontend` | Cloud Run | React + nginx; fetches `/config.json` at boot for the backend URL |
+| `backend` | Cloud Run | FastAPI; calls Agent Engine via Vertex AI SDK |
+| `agent-service` | Vertex AI Agent Engine | ADK agent with AML tools; fetches Phoenix secrets from Secret Manager at startup |
+
+---
+
+## Local Development
+
+```bash
+# Clone and set up env
+cp .env.example .env
+# Fill in GOOGLE_CLOUD_PROJECT, credentials, and Phoenix values
+
+# Start everything
 docker compose up --build
 ```
 
-Frontend at http://localhost:5173. Backend at http://localhost:8000.
+Frontend at `http://localhost:5173`. Backend at `http://localhost:8000`. Agent (ADK local server) at `http://localhost:8080`.
 
-## deploying
+Or run services individually:
 
-Edit the variables at the top of `deploy.sh` — at minimum set `PROJECT_ID`. Make sure the GCP APIs are enabled first:
+```bash
+# Backend
+cd backend && pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+
+# Agent (local ADK server)
+cd agent-service && pip install -r requirements.txt
+adk api_server --host 0.0.0.0 --port 8080
+
+# Frontend
+cd frontend && npm install && npm run dev
+```
+
+### Local env vars (`.env`)
+
+| Variable | Description |
+|---|---|
+| `IS_DEV` | `true` for local dev mode |
+| `GOOGLE_CLOUD_PROJECT` | GCP project ID |
+| `GOOGLE_CLOUD_LOCATION` | Region (`us-central1`) |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Path to service account JSON |
+| `PHOENIX_API_KEY` | Arize Phoenix API key |
+| `PHOENIX_COLLECTOR_ENDPOINT` | Phoenix OTEL collector endpoint |
+| `PHOENIX_PROJECT_NAME` | Phoenix project name (default: `Sift`) |
+| `PROMPT_FILE_PATH` | Path to main AML prompt file |
+| `ADAPTIVE_PROMPT_FILE_PATH` | Path to adaptive prompt file |
+
+---
+
+## One-time GCP Setup
+
+### 1. Enable APIs
+
+```bash
+gcloud services enable \
+  run.googleapis.com \
+  cloudbuild.googleapis.com \
+  artifactregistry.googleapis.com \
+  aiplatform.googleapis.com \
+  secretmanager.googleapis.com
+```
+
+### 2. Run the setup script
+
+```bash
+cd gcp
+bash setup_cloudbuild_sa.sh
+```
+
+Creates `cloudbuild-sa` with all required roles, creates the Artifact Registry repo `sift`, and grants the Vertex AI Reasoning Engine service agent access to Phoenix secrets.
+
+### 3. Create runtime service accounts
+
+```bash
+PROJECT_ID=$(gcloud config get-value project -q)
+
+# Backend SA
+gcloud iam service-accounts create sift-backend-sa \
+  --display-name="Sift Backend SA" --project=$PROJECT_ID
+
+gcloud projects add-iam-policy-binding $PROJECT_ID \
+  --member="serviceAccount:sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/aiplatform.user"
+
+# Grant backend SA access to the agent resource name secret
+# (run this after the first agent deploy, which creates the secret)
+gcloud secrets add-iam-policy-binding agent-engine-resource-name \
+  --member="serviceAccount:sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor" --project=$PROJECT_ID
+```
+
+### 4. Store Phoenix secrets in Secret Manager
+
+```bash
+echo -n "your-phoenix-api-key" | \
+  gcloud secrets create phoenix-api-key --data-file=- --project=$PROJECT_ID
+
+echo -n "https://your-phoenix-collector-endpoint" | \
+  gcloud secrets create phoenix-collector-endpoint --data-file=- --project=$PROJECT_ID
+```
+
+### 5. Set up Workload Identity Federation
+
+Follow the [GCP WIF guide](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) to connect GitHub Actions to `cloudbuild-sa`.
+
+### 6. Set GitHub Actions variables
+
+In **GitHub → Settings → Variables**:
+
+| Variable | Value |
+|---|---|
+| `GCP_WIF_PROVIDER` | WIF provider resource name |
+| `GCP_DEPLOY_SA` | `cloudbuild-sa@PROJECT_ID.iam.gserviceaccount.com` |
+| `GOOGLE_CLOUD_PROJECT` | GCP project ID |
+
+---
+
+## Deploying
+
+Two independent workflows — trigger manually from **GitHub → Actions**:
+
+### `deploy-agent.yml` — when agent code changes
+
+Deploys the ADK agent to Vertex AI Agent Engine. First run creates the `agent-engine-resource-name` secret; subsequent runs update the existing engine.
+
+To run locally instead:
+
+```bash
+gcloud auth application-default login
+
+pip install google-adk \
+  "google-cloud-aiplatform[agent_engines,adk]>=1.87" \
+  google-cloud-secret-manager pydantic>=2.0
+
+python agent-service/deploy_to_agent_engine.py \
+  --project PROJECT_ID \
+  --location us-central1
+```
+
+### `deploy-services.yml` — when backend or frontend changes
+
+Builds Docker images, pushes to Artifact Registry, then triggers Cloud Build (`gcp/cloudbuild.yaml`) to deploy both services to Cloud Run.
+
+---
+
+## Runtime Environment Variables
+
+### Backend (Cloud Run) — set by `gcp/cloudbuild.yaml`
+
+| Variable | How set | Description |
+|---|---|---|
+| `GOOGLE_CLOUD_PROJECT` | `--set-env-vars` | GCP project ID |
+| `GOOGLE_CLOUD_LOCATION` | `--set-env-vars` | GCP region |
+| `AGENT_ENGINE_RESOURCE_NAME` | `--set-secrets` | Vertex AI reasoning engine resource name |
+| `FRONTEND_ORIGIN` | `--update-env-vars` | Set after frontend deploys (CORS) |
+
+### Agent Engine — set manually in GCP Console or via `deploy_to_agent_engine.py`
+
+| Variable | Description |
+|---|---|
+| `GOOGLE_CLOUD_PROJECT` | GCP project ID (used to fetch secrets from Secret Manager) |
+| `GOOGLE_CLOUD_LOCATION` | GCP region |
+| `PHOENIX_PROJECT_NAME` | Phoenix project name (default: `Sift`) |
+| `PHOENIX_API_KEY` | Fetched from Secret Manager at runtime |
+| `PHOENIX_COLLECTOR_ENDPOINT` | Fetched from Secret Manager at runtime |
+
+---
+
+## Project Structure
 
 ```
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+sift/
+├── agent-service/
+│   ├── agent/agent.py              # root_agent definition
+│   ├── tools/__init__.py           # AML tool functions (sanctions, baseline, risk, pattern)
+│   ├── models/__init__.py          # AgentDecision output schema
+│   ├── prompts.py                  # Loads prompt files (env var or relative fallback)
+│   ├── instrumentation.py          # Phoenix tracing; fetches API key from Secret Manager
+│   ├── deploy_to_agent_engine.py   # Creates/updates Agent Engine, stores resource name
+│   ├── pyproject.toml              # Makes agent-service a pip-installable package
+│   ├── requirements.txt
+│   └── Dockerfile                  # Local dev only
+├── backend/
+│   ├── app/
+│   │   ├── main.py                 # FastAPI app with lifespan startup/shutdown
+│   │   ├── agent_client.py         # Vertex AI Agent Engine client (stream_query)
+│   │   └── routes/                 # alerts, decisions, dispositions, healing, health
+│   ├── requirements.txt
+│   └── Dockerfile
+├── frontend/
+│   ├── src/
+│   │   ├── main.tsx                # Fetches /config.json before rendering
+│   │   └── api/base.ts             # Reads apiUrl from window.__APP_CONFIG__
+│   ├── nginx.conf
+│   └── Dockerfile                  # Writes /config.json from $BACKEND_URL at startup
+├── gcp/
+│   ├── cloudbuild.yaml             # Deploys backend + frontend to Cloud Run
+│   └── setup_cloudbuild_sa.sh      # One-time IAM + Artifact Registry setup
+└── .github/workflows/
+    ├── deploy-agent.yml            # Deploys agent to Vertex AI Agent Engine
+    └── deploy-services.yml         # Builds images + triggers Cloud Build
 ```
-
-Then:
-
-```
-bash deploy.sh
-```
-
-Deploys backend first, reads its URL, then deploys the frontend with `VITE_API_URL` wired in as a build arg. Finishes by updating the backend's CORS allowlist with the frontend URL.
-
-## what's here
-
-- `backend/` — FastAPI with mock endpoints for alerts, decisions, dispositions, and self-healing; runs on port 8000
-- `frontend/` — React + Vite + Tailwind dashboard with four panes: Queue (alert list and agent decisions), Decision (full reasoning trace and MCP self-queries), Analyst (route-to-analyst alerts awaiting human disposition), and Healing (drift signals and fix proposals); runs on port 5173
-- `docker-compose.yml` — local dev with hot reload on both sides
-- `deploy.sh` — one-shot Cloud Run deploy, re-runnable
-
-## todo
-
-- hook up the real alert ingestion agent (gemini + tool calling)
-- wire arize tracing so we can see what the model is actually doing
-- build out the decision detail pane and analyst notes field
-- figure out the self-healing loop for false positive suppression
-- wire up real agent + arize behind these endpoints

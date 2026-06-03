@@ -232,3 +232,5 @@ pyvenv.cfg
 .adk
 credentials/
 Include
+deployment.env
+dep-credentials/
