@@ -2,7 +2,13 @@
 import argparse
 import os
 import sys
+from log import logger
 
+from google.cloud import secretmanager
+from google.api_core.exceptions import NotFound, AlreadyExists
+
+import vertexai
+from google.cloud import storage
 
 # Make agent-service modules (agent/, tools/, models/, ...) importable.
 sys.path.insert(0, os.path.dirname(__file__))
@@ -21,9 +27,6 @@ def requirements() -> list[str]:
 
 
 def read_secret(project_id: str) -> str | None:
-    from google.cloud import secretmanager
-    from google.api_core.exceptions import NotFound
-
     client = secretmanager.SecretManagerServiceClient()
     name = f"projects/{project_id}/secrets/{_SECRET_ID}/versions/latest"
     try:
@@ -37,9 +40,6 @@ def read_secret(project_id: str) -> str | None:
 
 
 def write_secret(project_id: str, value: str) -> None:
-    from google.cloud import secretmanager
-    from google.api_core.exceptions import AlreadyExists
-
     client = secretmanager.SecretManagerServiceClient()
     parent = f"projects/{project_id}"
 
@@ -84,10 +84,6 @@ def main() -> None:
     if args.env_file:
         load_env_file(args.env_file)
 
-    import vertexai
-    from vertexai.preview import reasoning_engines
-    from google.cloud import storage
-
     staging_bucket = f"gs://{args.project}-agent-staging"
 
     client = storage.Client(project=args.project)
@@ -98,9 +94,16 @@ def main() -> None:
 
     vertexai.init(project=args.project, location=args.location, staging_bucket=staging_bucket)
 
-    from agent.agent import root_agent
+    from vertexai import agent_engines
+    from vertexai.agent_engines import ModuleAgent
 
-    adk_app = reasoning_engines.AdkApp(agent=root_agent, enable_tracing=False)
+    env_vars = {
+        "PHOENIX_COLLECTOR_ENDPOINT": os.getenv("PHOENIX_COLLECTOR_ENDPOINT", ""),
+        "PHOENIX_API_KEY": os.getenv("PHOENIX_API_KEY", ""),
+    }
+
+    logger.info("Deploying to Agent Engine (Phoenix endpoint: %s)", env_vars["PHOENIX_COLLECTOR_ENDPOINT"] or "not set")
+
     reqs = requirements()
 
     # chdir so that "." points to agent-service/ — the SDK zips the contents
@@ -110,19 +113,43 @@ def main() -> None:
     extra_packages = ["."]
 
     existing_name = read_secret(args.project)
-
     if existing_name:
         print(f"Updating existing Agent Engine: {existing_name}")
-        remote_app = reasoning_engines.ReasoningEngine(existing_name)
-        remote_app = remote_app.update(
-            reasoning_engine=adk_app,
+        remote_app = agent_engines.update(
+            existing_name,
+            agent_engine=ModuleAgent(
+                module_name="adk_app", 
+                agent_name="wrapped_agent",
+                register_operations={
+            "": [
+                "get_session", 
+                "list_sessions", 
+                "create_session", 
+                "delete_session"
+            ],
+            "stream": ["stream_query"],
+            "async_stream": ["async_stream_query"]
+        }),
             requirements=reqs,
             extra_packages=extra_packages,
+            env_vars=env_vars,
         )
     else:
         print("Creating new Agent Engine...")
-        remote_app = reasoning_engines.ReasoningEngine.create(
-            adk_app,
+        remote_app = agent_engines.create(
+            agent_engine=ModuleAgent(
+                module_name="adk_app", 
+                agent_name="wrapped_agent",
+                register_operations={
+            "": [
+                "get_session", 
+                "list_sessions", 
+                "create_session", 
+                "delete_session"
+            ],
+            "stream": ["stream_query"],
+            "async_stream": ["async_stream_query"]
+        }),
             requirements=reqs,
             extra_packages=extra_packages,
             display_name="sift-aml-triage",

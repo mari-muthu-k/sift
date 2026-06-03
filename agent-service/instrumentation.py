@@ -1,9 +1,10 @@
-import os
+﻿import os
 from log import logger
 from contextlib import contextmanager
 from opentelemetry import context as otel_context, trace
 from opentelemetry.trace import INVALID_SPAN_CONTEXT, NonRecordingSpan, StatusCode, Tracer
 from phoenix.otel import register
+from utils.mode import is_dev_mode
 
 def fetch_secret(project: str, secret_id: str) -> str | None:
     try:
@@ -23,10 +24,6 @@ def setup_agent_tracing():
 
         api_key = os.getenv("PHOENIX_API_KEY") or fetch_secret(project, "phoenix-api-key")
         endpoint = os.getenv("PHOENIX_COLLECTOR_ENDPOINT") or fetch_secret(project, "phoenix-collector-endpoint")
-        
-        logger.info("Setting up Phoenix tracing with endpoint=%s", endpoint or "default")
-        logger.info("Setting up Phoenix tracing with API key: %s", "..." if api_key else "None")
-
         if api_key:
            os.environ.setdefault("PHOENIX_API_KEY", api_key)
         if endpoint:
@@ -34,18 +31,28 @@ def setup_agent_tracing():
 
         phoenix_project = os.getenv("PHOENIX_PROJECT_NAME", "Sift")
 
-        logger.info("Initializing Phoenix tracing (project=%s)", phoenix_project)
-        tp = register(
+        if is_dev_mode():
+          logger.info("Initializing Phoenix tracing (project=%s) in Dev mode", phoenix_project)
+          tp = register(
             project_name=phoenix_project,
             auto_instrument=True,
-            set_global_tracer_provider=True,
-            api_key=api_key,
-            endpoint=endpoint,
-        )
-        logger.info("Phoenix tracing initialized (project=%s)", phoenix_project)
+            set_global_tracer_provider=True
+          )
+          logger.info("Phoenix tracing initialized (project=%s) in Dev mode", phoenix_project)
+        else:
+            from openinference.instrumentation.google_adk import GoogleADKInstrumentor
+            logger.info("Initializing Phoenix tracing (project=%s) in Prod mode", phoenix_project)
+            tp = register(
+                project_name=phoenix_project,
+                batch=False,
+                set_global_tracer_provider=False,
+            )
+            GoogleADKInstrumentor().instrument(tracer_provider=tp)
+            logger.info("Phoenix tracing initialized (project=%s) in Prod mode", phoenix_project)
         return tp
     except Exception as exc:
-        logger.warning("Phoenix tracing unavailable, continuing without it: %s", exc)
+        import traceback
+        logger.error("Phoenix tracing unavailable: %s\n%s", exc, traceback.format_exc())
         return None
 
 
