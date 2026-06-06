@@ -1,13 +1,24 @@
 services:
   firestore-emulator:
     image: andreysenov/firebase-tools
+    user: root
     working_dir: /home/node
-    command: firebase emulators:start --only firestore --project sift-local
+    command:
+      - /bin/sh
+      - -c
+      - |
+        if [ -f /firestore-data/export/firebase-export-metadata.json ]; then
+          exec firebase emulators:start --only firestore --project sift-local --import=/firestore-data/export --export-on-exit=/firestore-data/export
+        else
+          exec firebase emulators:start --only firestore --project sift-local --export-on-exit=/firestore-data/export
+        fi
     volumes:
       - ./firebase.json:/home/node/firebase.json
+      - firestore-data:/firestore-data
     ports:
       - "8085:8085"
       - "4000:4000"
+    stop_grace_period: 30s
     healthcheck:
       test: ["CMD-SHELL", "timeout 3 bash -c '</dev/tcp/localhost/8085'"]
       interval: 5s
@@ -50,3 +61,6 @@ services:
       VITE_API_URL: http://backend-service:8080/api/v1
     depends_on:
       - backend-service
+
+volumes:
+  firestore-data:
