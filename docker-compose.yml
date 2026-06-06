@@ -1,4 +1,20 @@
 services:
+  firestore-emulator:
+    image: andreysenov/firebase-tools
+    working_dir: /home/node
+    command: firebase emulators:start --only firestore --project sift-local
+    volumes:
+      - ./firebase.json:/home/node/firebase.json
+    ports:
+      - "8085:8085"
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 3 bash -c '</dev/tcp/localhost/8085'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
   agent-service:
     build: ./agent-service
     ports:
@@ -19,6 +35,11 @@ services:
       - ./.env
     environment:
       AGENT_URL: http://agent-service:8080
+      FIRESTORE_EMULATOR_HOST: firestore-emulator:8085
+      GOOGLE_CLOUD_PROJECT: sift-local
+    depends_on:
+      firestore-emulator:
+        condition: service_healthy
     command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
   frontend-service:
