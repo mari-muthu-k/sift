@@ -1,18 +1,20 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from operator import ge
 from ..log import logger
 import httpx
-from .api_client import PHOENIX_PROJECT, PHOENIX_AGENT_SPAN_NAME, BACKEND_URL, get_agent_spans,get_agent_spans_by_name, get_agent_spans_like_name
-from ..utils.alert import parse_alert_id, parse_amount
+from .api_client import (
+    PHOENIX_PROJECT, BACKEND_URL,
+    query_spans_by_name, query_spans_by_input_content,
+)
+from ..utils.alert import parse_alert_id, parse_amount, df_to_records
 from ..utils.span import parse_output
-from .const import CALL_LLM, INVOCATION
+from .const import CALL_LLM, LLM_SPAN_KIND
 
 def recent_decisions_for_typology(typology: str, limit: int = 30) -> dict:
     logger.info("recent_decisions_for_typology [typology=%s limit=%d project=%s]", typology, limit, PHOENIX_PROJECT)
 
     try:
-        spans = get_agent_spans_by_name(CALL_LLM)
+        spans = query_spans_by_name(CALL_LLM,exact=False)
         logger.info("Phoenix returned %d agent spans", len(spans))
     except Exception as exc:
         logger.error("Phoenix fetch failed: %s", exc)
@@ -20,8 +22,8 @@ def recent_decisions_for_typology(typology: str, limit: int = 30) -> dict:
 
     matched = []
     for s in spans:
-        input_text = str(s.get("input.value", ""))
-        parsed = parse_output(str(s.get("output.value", "")))
+        input_text = str(s.get("attributes.input.value", ""))
+        parsed = parse_output(str(s.get("attributes.llm.output_messages", "")))
         if not parsed["outcome"] or typology.lower() not in input_text.lower():
             continue
 
@@ -66,7 +68,7 @@ def decisions_for_customer(customer_id: str, days: int = 30) -> dict:
     logger.info("Cutoff date: %s", cutoff)
 
     try:
-        spans = get_agent_spans_like_name(INVOCATION)
+        spans = query_spans_by_input_content(customer_id, span_kind=LLM_SPAN_KIND)
         logger.info("Phoenix returned %d agent spans", len(spans))
     except Exception as exc:
         logger.error("Phoenix fetch failed: %s", exc)
@@ -74,15 +76,17 @@ def decisions_for_customer(customer_id: str, days: int = 30) -> dict:
 
     matched = []
     skipped_old = 0
+
     for s in spans:
-        input_text = str(s.get("input.value", ""))
-        if f'"customer_id": "{customer_id}"' not in input_text:
+        input_text = str(s.get("attributes.input.value", ""))
+        # attributes.input.value is double-encoded JSON, so quotes appear as \"
+        if f'\\"customer_id\\": \\"{customer_id}\\"' not in input_text:
             continue
         decided_at = str(s.get("start_time", ""))
         if decided_at and decided_at < cutoff:
             skipped_old += 1
             continue
-        parsed = parse_output(str(s.get("output.value", "")))
+        parsed = parse_output(str(s.get("attributes.llm.output_messages", "")))
         if not parsed["outcome"]:
             continue
         matched.append({
@@ -180,7 +184,7 @@ def current_drift_signal(typology: str) -> dict:
     logger.info("current_drift_signal [typology=%s]", typology)
 
     try:
-        spans = get_agent_spans()
+        spans = query_spans_by_input_content(typology, span_kind=LLM_SPAN_KIND)
         logger.info("Phoenix returned %d agent spans", len(spans))
     except Exception as exc:
         logger.error("Phoenix fetch failed: %s", exc)
@@ -199,10 +203,10 @@ def current_drift_signal(typology: str) -> dict:
 
     matched = []
     for s in spans:
-        input_text = str(s.get("input.value", ""))
+        input_text = str(s.get("attributes.input.value", ""))
         if typology.lower() not in input_text.lower():
             continue
-        parsed = parse_output(str(s.get("output.value", "")))
+        parsed = parse_output(str(s.get("attributes.llm.output_messages", "")))
         if not parsed["outcome"]:
             continue
         matched.append({
