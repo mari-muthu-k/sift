@@ -9,6 +9,7 @@ from models.decision import AgentDecision
 from utils.parse import get_llm_answer
 from utils.mode import is_dev_mode
 from utils.mcp import extract_mcp_queries
+from utils.pii import redact_alert_for_agent
 
 AGENT_URL = os.getenv("AGENT_URL", "http://localhost:8080")
 _ADK_APP = "agent"
@@ -72,7 +73,7 @@ def _call_remote_agent(message: str):
 
 
 async def decide_alert(alert: dict, session_id: str = None) -> dict:
-    message = f"Triage this AML alert:\n\n{json.dumps(alert, indent=2, default=str)}"
+    message = f"Triage this AML alert:\n\n{json.dumps(redact_alert_for_agent(alert), indent=2, default=str)}"
 
     if is_dev_mode():
         text, session_id, events = await run_agent(message)
