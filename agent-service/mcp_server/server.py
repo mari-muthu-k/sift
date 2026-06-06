@@ -1,4 +1,4 @@
-from fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP
 from .phoenix.queries import (
     current_drift_signal,
     decisions_for_customer,

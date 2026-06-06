@@ -17,7 +17,7 @@ setup_agent_tracing()
 _AGENT_SERVICE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _server_params = StdioServerParameters(
-    command="python",
+    command=sys.executable,
     args=["-m", "mcp_server"],
     env={
         **os.environ,

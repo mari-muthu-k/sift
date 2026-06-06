@@ -234,3 +234,4 @@ credentials/
 Include
 deployment.env
 dep-credentials/
+*.env
