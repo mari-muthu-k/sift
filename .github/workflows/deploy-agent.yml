@@ -30,6 +30,9 @@ jobs:
           pip install --quiet -r agent-service/requirements.txt
 
       - name: Deploy agent to Vertex AI Agent Engine
+        env:
+          PHOENIX_API_KEY: ${{ secrets.PHOENIX_API_KEY }}
+          PHOENIX_COLLECTOR_ENDPOINT: ${{ secrets.PHOENIX_COLLECTOR_ENDPOINT }}
         run: |
           python agent-service/deploy_to_agent_engine.py \
             --project ${{ vars.GOOGLE_CLOUD_PROJECT }} \

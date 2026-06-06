@@ -15,9 +15,11 @@ logger.info("Initializing Phoenix client for project=%s", PHOENIX_PROJECT)
 
 def get_client():
     try :
+      if not os.getenv("PHOENIX_COLLECTOR_ENDPOINT") or not os.getenv("PHOENIX_API_KEY"):
+        raise ValueError("Phoenix API key and collector endpoint must be set in environment variables.")
       phoenix_client = Client(
         api_key=os.getenv("PHOENIX_API_KEY"),
-        base_url=os.getenv("PHOENIX_COLLECTOR_ENDPOINT","https://app.phoenix.arize.com/s/marimuthu04032002"),
+        base_url=os.getenv("PHOENIX_COLLECTOR_ENDPOINT"),
        )
       return phoenix_client
     except Exception as e:
