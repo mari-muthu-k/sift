@@ -8,6 +8,7 @@ from log import logger
 from models.decision import AgentDecision
 from utils.parse import get_llm_answer
 from utils.mode import is_dev_mode
+from utils.mcp import extract_mcp_queries
 
 AGENT_URL = os.getenv("AGENT_URL", "http://localhost:8080")
 _ADK_APP = "agent"
@@ -36,8 +37,8 @@ async def shutdown() -> None:
     pass
 
 
-async def run_agent(message: str) -> str:
-    """Create a session and run a single message through the local ADK server. Returns the text of the final response."""
+async def run_agent(message: str) -> tuple[str, str, list]:
+    """Run a single message through the local ADK server. Returns (text, session_id, events)."""
     base = f"{AGENT_URL}/apps/{_ADK_APP}/users/{_ADK_USER}"
 
     async with httpx.AsyncClient(timeout=120.0) as client:
@@ -60,7 +61,7 @@ async def run_agent(message: str) -> str:
     for event in reversed(events):
         for part in (event.get("content") or {}).get("parts") or []:
             if part.get("text"):
-                return part["text"], session_id
+                return part["text"], session_id, events
 
     raise RuntimeError("ADK returned no text")
 
@@ -74,15 +75,16 @@ async def decide_alert(alert: dict, session_id: str = None) -> dict:
     message = f"Triage this AML alert:\n\n{json.dumps(alert, indent=2, default=str)}"
 
     if is_dev_mode():
-        text, session_id = await run_agent(message)
+        text, session_id, events = await run_agent(message)
     else:
         if remote_app is None:
             raise RuntimeError("agentclient.startup() was not called")
         text = await asyncio.get_running_loop().run_in_executor(
             None, _call_remote_agent, message
         )
-        # TODO : capture session_id from remote agent when that becomes available
+        # TODO: capture session_id from remote agent when that becomes available
         session_id = session_id or f"session-{uuid.uuid4().hex[:8]}"
+        events = []
 
     text = text.strip()
     if not text:
@@ -93,12 +95,14 @@ async def decide_alert(alert: dict, session_id: str = None) -> dict:
         text = text.rsplit("```", 1)[0].strip()
 
     decision = AgentDecision.model_validate_json(text)
+    reasoning_text = " ".join(decision.reasoning)
+    mcp_queries = extract_mcp_queries(events, reasoning_text)
 
     return {
         "alert_id": alert.get("id"),
         "outcome": decision.outcome,
         "confidence": decision.confidence,
         "reasoning": decision.reasoning,
-        "mcp_queries": [],
+        "mcp_queries": mcp_queries,
         "session_id": session_id,
     }

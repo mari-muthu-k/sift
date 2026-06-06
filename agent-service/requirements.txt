@@ -3,9 +3,13 @@ google-cloud-aiplatform[agent_engines,adk]
 google-cloud-secret-manager
 openinference-instrumentation-google-adk
 arize-phoenix-otel
+arize-phoenix-client
+fastmcp
+httpx
 opentelemetry-instrumentation-google-genai
 pydantic>=2.0
 google-cloud-storage
 opentelemetry-instrumentation-httpx
 opentelemetry-sdk
 opentelemetry-exporter-gcp-trace
+pandas

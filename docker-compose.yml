@@ -5,6 +5,8 @@ services:
       - "8080:8080"
     env_file:
       - ./.env
+    environment:
+      SIFT_BACKEND_URL: http://backend-service:8000
     volumes:
       - ./credentials:/app/credentials
     command: adk api_server --host 0.0.0.0 --port 8080
