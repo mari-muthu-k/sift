@@ -1,11 +1,24 @@
+import uuid
 from datetime import datetime, timezone
+from typing import Literal
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 from models.decision import Decision
 from repositories import alerts as alert_repo
 from repositories import decisions as decision_repo
 from agent_client import decide_alert as _call_agent
+from phoenix_client import annotate_reasoning_quality
 
 router = APIRouter()
+
+
+class AnnotateRequest(BaseModel):
+    reasoning_quality: Literal["strong", "weak", "insufficient_evidence"]
+
+
+@router.get("/decisions")
+def list_decisions() -> list[Decision]:
+    return decision_repo.list_all()
 
 
 @router.get("/decisions/{alert_id}")
@@ -26,7 +39,9 @@ async def decide_alert(alert_id: str) -> Decision:
     if existing:
         return existing
 
-    result = await _call_agent(alert.model_dump(mode="json"))
+    decision_id = str(uuid.uuid4())
+    alert_payload = {**alert.model_dump(mode="json"), "decision_id": decision_id}
+    result = await _call_agent(alert_payload)
     decision = Decision(
         alert_id=result["alert_id"],
         outcome=result["outcome"],
@@ -34,6 +49,7 @@ async def decide_alert(alert_id: str) -> Decision:
         reasoning=result["reasoning"],
         mcp_queries=[],
         decided_at=datetime.now(timezone.utc),
+        decision_id=decision_id,
     )
     decision_repo.upsert(decision)
 
@@ -41,3 +57,15 @@ async def decide_alert(alert_id: str) -> Decision:
     alert_repo.upsert(updated)
 
     return decision
+
+
+@router.post("/decisions/{alert_id}/annotate")
+async def annotate_decision(alert_id: str, body: AnnotateRequest) -> dict:
+    decision = decision_repo.get(alert_id)
+    if decision is None:
+        raise HTTPException(status_code=404, detail="Decision not found")
+    if not decision.decision_id:
+        raise HTTPException(status_code=422, detail="No decision_id stored for this decision — cannot annotate")
+
+    await annotate_reasoning_quality(decision.decision_id, body.reasoning_quality)
+    return {"annotated": True}
