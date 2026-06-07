@@ -11,8 +11,8 @@ router = APIRouter()
 @router.post("/dispositions/{alert_id}")
 def record_disposition(alert_id: str, body: DispositionRequest) -> Disposition:
     decision = decision_repo.get(alert_id)
-    if decision is None or decision.outcome != "route_to_analyst":
-        raise HTTPException(status_code=400, detail="Alert was not routed to analyst")
+    if decision is None:
+        raise HTTPException(status_code=400, detail="No decision found for this alert")
 
     d = Disposition(
         alert_id=alert_id,
@@ -21,6 +21,11 @@ def record_disposition(alert_id: str, body: DispositionRequest) -> Disposition:
     )
     disposition_repo.upsert(d)
     return d
+
+
+@router.get("/dispositions/list")
+def list_dispositions_raw() -> list[Disposition]:
+    return disposition_repo.list_all()
 
 
 @router.get("/dispositions")
