@@ -25,17 +25,19 @@ def annotate_sync(decision_id: str, quality: str) -> None:
         logger.warning("PHOENIX_COLLECTOR_ENDPOINT not set — skipping annotation")
         return
 
-    query = SpanQuery().where(f"'{decision_id}' in input.value")
+    query = SpanQuery().where(
+        f"'{decision_id}' in input.value"
+        f" and span_kind == 'llm'"
+        f" and 'confidence' in output.value"
+        f" and 'outcome' in output.value"
+    )
     df = client.spans.get_spans_dataframe(project_identifier=PHOENIX_PROJECT, query=query)
 
     if df is None or df.empty:
         logger.warning("No Phoenix spans found for decision_id=%s", decision_id)
         return
 
-    # prefer root span (no parent_id)
-    parent_col = "parent_id" if "parent_id" in df.columns else None
-    root_df = df[df[parent_col].isna()] if parent_col else df
-    row = root_df.iloc[0] if not root_df.empty else df.iloc[0]
+    row = df.iloc[0]
 
     span_id = row.get("context.span_id") or row.get("span_id")
     if not span_id:
