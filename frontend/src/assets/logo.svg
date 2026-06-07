@@ -1,0 +1,15 @@
+<svg width="175" height="175" viewBox="0 0 175 175" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="175" height="175" rx="34" fill="url(#paint0_linear_11_132)"/>
+<rect x="26" y="34" width="98" height="24" rx="12" fill="white"/>
+<rect x="26" y="34" width="20" height="48" rx="10" fill="white"/>
+<rect x="51" y="75" width="98" height="24" rx="12" fill="#CCFFF2"/>
+<rect x="129" y="87" width="20" height="50" rx="10" fill="white"/>
+<rect x="26" y="118" width="98" height="24" rx="12" fill="white"/>
+<circle cx="147.5" cy="37.5" r="6.5" fill="white"/>
+<defs>
+<linearGradient id="paint0_linear_11_132" x1="87.5" y1="175" x2="87.5" y2="0" gradientUnits="userSpaceOnUse">
+<stop stop-color="#00C9A7"/>
+<stop offset="1" stop-color="#008670"/>
+</linearGradient>
+</defs>
+</svg>
