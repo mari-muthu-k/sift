@@ -4,9 +4,13 @@ AI-powered anti-money-laundering alert triage. A React frontend talks to a FastA
 
 ```
 Browser → Frontend (Cloud Run)
-        → Backend  (Cloud Run)  → Vertex AI Agent Engine
-                                     └─ ADK agent (gemini-2.5-flash)
-                                     └─ Phoenix tracing → Arize
+        → Backend  (Cloud Run) → Firestore
+                               → Vertex AI Agent Engine
+                                    └─ ADK agent (gemini-2.5-flash)
+                                         └─ MCP server (sift-phoenix)
+                                               └─ Arize Phoenix → trace spans
+                                               └─ Backend API  → dispositions
+                                    └─ Phoenix OTEL tracing → Arize
 ```
 
 Built for the [Google Cloud Rapid Agent Hackathon](https://rapid-agent.devpost.com/) — Arize track. Deadline: **June 11, 2026**.
@@ -18,8 +22,9 @@ Built for the [Google Cloud Rapid Agent Hackathon](https://rapid-agent.devpost.c
 | Service | Runtime | Description |
 |---|---|---|
 | `frontend` | Cloud Run | React + nginx; fetches `/config.json` at boot for the backend URL |
-| `backend` | Cloud Run | FastAPI; calls Agent Engine via Vertex AI SDK |
+| `backend` | Cloud Run | FastAPI; reads/writes Firestore; calls Agent Engine via Vertex AI SDK |
 | `agent-service` | Vertex AI Agent Engine | ADK agent with AML tools; fetches Phoenix secrets from Secret Manager at startup |
+| `mcp_server` | in-process with agent | FastMCP server; exposes 4 tools the agent calls to check accuracy, calibration, customer history, and drift against Phoenix trace data |
 
 ---
 
@@ -64,6 +69,57 @@ cd frontend && npm install && npm run dev
 | `PHOENIX_PROJECT_NAME` | Phoenix project name (default: `Sift`) |
 | `PROMPT_FILE_PATH` | Path to main AML prompt file |
 | `ADAPTIVE_PROMPT_FILE_PATH` | Path to adaptive prompt file |
+| `FIRESTORE_EMULATOR_HOST` | Set to `localhost:8085` when running against the local emulator |
+
+---
+
+## Database
+
+### Local
+
+The Firestore emulator starts automatically with `docker compose up` on port 8085. Once it's running, seed the demo data:
+
+```bash
+cd migrator
+cp .env.example .env   # already set for local emulator
+pip install -r requirements.txt
+python migrate.py
+```
+
+The script is idempotent — safe to run again; it skips any document that already exists and prints a created/skipped summary per collection.
+
+### Production
+
+**1. Enable the Firestore API**
+
+```bash
+gcloud services enable firestore.googleapis.com --project=$PROJECT_ID
+```
+
+**2. Create the default database** (one-time, if it doesn't exist yet)
+
+```bash
+gcloud firestore databases create --location=us-central1 --project=$PROJECT_ID
+```
+
+**3. Grant the backend SA Firestore access**
+
+```bash
+gcloud projects add-iam-policy-binding $PROJECT_ID \
+  --member="serviceAccount:sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/datastore.user"
+```
+
+**4. Seed after the first deploy**
+
+```bash
+gcloud auth application-default login
+cd migrator
+# edit .env: comment out FIRESTORE_EMULATOR_HOST, set GOOGLE_CLOUD_PROJECT to the real project
+python migrate.py
+```
+
+No `FIRESTORE_EMULATOR_HOST` in prod — the client falls back to ADC automatically.
 
 ---
 
@@ -191,32 +247,72 @@ Builds Docker images, pushes to Artifact Registry, then triggers Cloud Build (`g
 ```
 sift/
 ├── agent-service/
-│   ├── agent/agent.py              # root_agent definition
-│   ├── tools/__init__.py           # AML tool functions (sanctions, baseline, risk, pattern)
-│   ├── models/__init__.py          # AgentDecision output schema
-│   ├── prompts.py                  # Loads prompt files (env var or relative fallback)
-│   ├── instrumentation.py          # Phoenix tracing; fetches API key from Secret Manager
-│   ├── deploy_to_agent_engine.py   # Creates/updates Agent Engine, stores resource name
-│   ├── pyproject.toml              # Makes agent-service a pip-installable package
-│   ├── requirements.txt
-│   └── Dockerfile                  # Local dev only
-├── backend/
-│   ├── app/
-│   │   ├── main.py                 # FastAPI app with lifespan startup/shutdown
-│   │   ├── agent_client.py         # Vertex AI Agent Engine client (stream_query)
-│   │   └── routes/                 # alerts, decisions, dispositions, healing, health
+│   ├── agent/
+│   │   └── agent.py                    # root_agent definition
+│   ├── mcp_server/                     # FastMCP server — sift-phoenix
+│   │   ├── server.py                   # 4 tools: check_recent_accuracy, check_customer_history,
+│   │   │                               #           check_calibration, check_drift
+│   │   ├── phoenix/
+│   │   │   ├── api_client.py           # Phoenix client; SpanQuery-based span fetching
+│   │   │   ├── queries.py              # query functions for typology, customer, calibration, drift
+│   │   │   └── const.py
+│   │   └── utils/
+│   │       ├── alert.py                # parse alert_id / amount from span input
+│   │       └── span.py                 # parse outcome / confidence from LLM output
+│   ├── tools/__init__.py               # AML tool functions (sanctions, baseline, risk, pattern)
+│   ├── models/__init__.py              # AgentDecision output schema
+│   ├── prompts/
+│   │   ├── aml_prompt_v1.txt
+│   │   └── adaptive_prompt.txt
+│   ├── prompts.py                      # Loads prompt files (env var or relative fallback)
+│   ├── instrumentation.py              # Phoenix OTEL tracing; fetches API key from Secret Manager
+│   ├── adk_app.py                      # ADK app entrypoint
+│   ├── deploy_to_agent_engine.py       # Creates/updates Agent Engine, stores resource name
+│   ├── pyproject.toml                  # Makes agent-service a pip-installable package
 │   ├── requirements.txt
 │   └── Dockerfile
+├── backend/
+│   ├── app/
+│   │   ├── main.py                     # FastAPI app with lifespan startup/shutdown
+│   │   ├── agent_client.py             # Vertex AI Agent Engine client (stream_query)
+│   │   ├── db.py                       # Cached Firestore client; emulator-aware via ADC
+│   │   ├── models/                     # Pydantic model per collection
+│   │   │   ├── alert.py
+│   │   │   ├── decision.py
+│   │   │   ├── disposition.py
+│   │   │   ├── drift_signal.py
+│   │   │   └── proposal.py
+│   │   ├── repositories/               # Firestore get / list / upsert per collection
+│   │   │   ├── alerts.py
+│   │   │   ├── decisions.py
+│   │   │   ├── dispositions.py
+│   │   │   └── proposals.py
+│   │   ├── routes/                     # alerts, decisions, dispositions, healing, health
+│   │   ├── services/
+│   │   │   └── decisions.py
+│   │   └── utils/                      # mcp, parse, pii, exceptions, file, mode
+│   ├── requirements.txt
+│   └── Dockerfile
+├── migrator/                           # Standalone seed tool — not part of the Docker build
+│   ├── migrate.py                      # Idempotent seed; reads mock_data.json
+│   ├── mock_data.json                  # Fixture data for all 5 Firestore collections
+│   ├── models.py                       # Pydantic models mirroring backend/app/models/
+│   ├── db.py                           # Firestore client
+│   ├── .env.example                    # Template — copy to .env before running
+│   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── main.tsx                # Fetches /config.json before rendering
-│   │   └── api/base.ts             # Reads apiUrl from window.__APP_CONFIG__
+│   │   ├── pages/                      # Queue, Decision, Analyst, Healing
+│   │   ├── components/                 # AlertCard, ProposalCard, McpQueryCard, etc.
+│   │   ├── api/                        # base.ts, main.ts
+│   │   └── main.tsx                    # Fetches /config.json before rendering
 │   ├── nginx.conf
-│   └── Dockerfile                  # Writes /config.json from $BACKEND_URL at startup
+│   └── Dockerfile                      # Writes /config.json from $BACKEND_URL at startup
 ├── gcp/
-│   ├── cloudbuild.yaml             # Deploys backend + frontend to Cloud Run
-│   └── setup_cloudbuild_sa.sh      # One-time IAM + Artifact Registry setup
+│   ├── cloudbuild.yaml                 # Deploys backend + frontend to Cloud Run
+│   └── setup_cloudbuild_sa.sh          # One-time IAM + Artifact Registry setup
+├── firebase.json                       # Firestore emulator config (port 8085) + UI (port 4000)
 └── .github/workflows/
-    ├── deploy-agent.yml            # Deploys agent to Vertex AI Agent Engine
-    └── deploy-services.yml         # Builds images + triggers Cloud Build
+    ├── deploy-agent.yml                # Deploys agent to Vertex AI Agent Engine
+    └── deploy-services.yml             # Builds images + triggers Cloud Build
 ```

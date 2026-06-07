@@ -63,7 +63,7 @@ export default function Queue() {
 
     async function load() {
       try {
-        const data = await getAlerts();
+        const data = await getAlerts({ status: 'pending' });
         if (!mounted) return;
 
         if (isInitialLoad.current) {
@@ -219,21 +219,6 @@ export default function Queue() {
                 }`}
               >
                 {t.replace('_', ' ')}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-1">
-            {(['all', 'pending', 'decided'] as const).map((s) => (
-              <button
-                key={s}
-                onClick={() => setStatusFilter(s)}
-                className={`px-2 py-0.5 rounded text-[10px] font-mono border transition-colors ${
-                  statusFilter === s
-                    ? 'bg-[#1f1f23] text-[#9a9aa0] border-[#2a2a30]'
-                    : 'bg-transparent text-[#5a5a60] border-[#1f1f23] hover:text-[#9a9aa0]'
-                }`}
-              >
-                {s}
               </button>
             ))}
           </div>

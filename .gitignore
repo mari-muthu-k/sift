@@ -221,6 +221,9 @@ __marimo__/
 node_modules/
 dist/
 
+# Firestore emulator data (local dev only)
+firestore-data/
+
 # macOS
 .DS_Store
 
