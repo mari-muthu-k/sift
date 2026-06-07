@@ -72,7 +72,7 @@ def _call_remote_agent(message: str):
     return get_llm_answer(chunks)
 
 
-async def decide_alert(alert: dict, session_id: str = None) -> dict:
+async def decide_alert(alert: dict) -> dict:
     message = f"Triage this AML alert:\n\n{json.dumps(redact_alert_for_agent(alert), indent=2, default=str)}"
 
     if is_dev_mode():
