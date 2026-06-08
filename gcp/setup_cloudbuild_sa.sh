@@ -67,6 +67,13 @@ gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
   --role="roles/aiplatform.user"
 echo "  Granted roles/aiplatform.user to sift-backend-sa"
 
+# Grant sift-backend-sa permission to access firestore
+echo "Granting sift-backend-sa Firestore access..."
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:sift-backend-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --role="roles/datastore.user"
+echo "  Granted roles/datastore.user to sift-backend-sa"
+
 # Grant sift-backend-sa access to the Agent Engine resource name secret.
 # The secret is created by deploy_to_agent_engine.py on first run;
 # this binding must exist before the backend Cloud Run service reads it.
