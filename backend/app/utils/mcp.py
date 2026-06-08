@@ -23,7 +23,6 @@ def _format_query(tool_name: str, args: dict) -> str:
 def _format_result(tool_name: str, raw: dict | None) -> str:
     if not raw:
         return "No result"
-    # ADK wraps MCP responses as {"result": ...}; unwrap if present
     result = raw.get("result", raw) if isinstance(raw, dict) else raw
     if isinstance(result, str):
         try:
@@ -35,10 +34,12 @@ def _format_result(tool_name: str, raw: dict | None) -> str:
         n = result.get("sample_size", 0)
         if n == 0:
             return result.get("note", "No past cases found")
-        counts = result.get("outcome_counts", {})
         typology = result.get("typology", "?")
-        parts = ", ".join(f"{k}: {v}" for k, v in counts.items())
-        return f"{n} recent {typology} decisions — {parts}"
+        accuracy = result.get("accuracy")
+        fn_rate = result.get("fn_rate")
+        acc_str = f"{accuracy:.0%}" if accuracy is not None else "n/a"
+        fn_str = f"{fn_rate:.0%}" if fn_rate is not None else "n/a"
+        return f"{n} {typology} decisions — accuracy {acc_str}, FN rate {fn_str}"
 
     if tool_name == "check_customer_history":
         n = result.get("decision_count", 0)
@@ -55,7 +56,7 @@ def _format_result(tool_name: str, raw: dict | None) -> str:
         gap = result.get("calibration_gap", 0)
         sign = "+" if gap >= 0 else ""
         return (
-            f"{n} dispositions: claimed {claimed:.0%} confidence, "
+            f"{n} evaluated: claimed {claimed:.0%} confidence, "
             f"actual {actual:.0%} accuracy, gap {sign}{gap:.0%}"
         )
 
@@ -64,18 +65,22 @@ def _format_result(tool_name: str, raw: dict | None) -> str:
         if note == "insufficient_data":
             return "Insufficient data for drift detection"
         drift = result.get("drift_detected", False)
-        change = result.get("change_percent", 0.0)
-        sign = "+" if change >= 0 else ""
-        return f"Drift {'detected' if drift else 'not detected'}: FP rate change {sign}{change:.1f}%"
+        fp_chg = result.get("fp_change_pct", 0.0)
+        fn_chg = result.get("fn_change_pct", 0.0)
+        fp_sign = "+" if fp_chg >= 0 else ""
+        fn_sign = "+" if fn_chg >= 0 else ""
+        return (
+            f"Drift {'detected' if drift else 'not detected'}: "
+            f"FP {fp_sign}{fp_chg:.1f}%, FN {fn_sign}{fn_chg:.1f}%"
+        )
 
     return str(result)
 
 
 def _influenced(query_type: str, args: dict, reasoning: str) -> bool:
-    # heuristic for now; could ask the LLM to mark this directly later
     r = reasoning.lower()
     if query_type == "recent_accuracy":
-        return args.get("typology", "").lower() in r and ("accuracy" in r or "track record" in r)
+        return args.get("typology", "").lower() in r and ("accuracy" in r or "fn rate" in r or "track record" in r)
     if query_type == "customer_history":
         return args.get("customer_id", "").lower() in r
     if query_type == "calibration":
@@ -87,7 +92,7 @@ def _influenced(query_type: str, args: dict, reasoning: str) -> bool:
 
 def extract_mcp_queries(events: list, reasoning: str) -> list[dict]:
     """Walk ADK events and build McpQuery dicts for every MCP tool call made."""
-    calls: dict[str, dict] = {}  # tool_name -> {args, response}
+    calls: dict[str, dict] = {}
 
     for event in events:
         for part in (event.get("content") or {}).get("parts") or []:
