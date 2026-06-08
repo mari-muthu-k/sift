@@ -110,19 +110,22 @@ def query_spans_by_input_content(search_text: str, span_kind: str | None = None)
     return records
 
 def query_spans_by_custom_query(custom_query: str) -> list[dict]:
-    """Return spans whose input.value contains search_text, optionally filtered by kind."""
-    logger.info(
-        "query_spans_by_custom_query [custom_query=%r project=%s]",
-        custom_query, PHOENIX_PROJECT,
-    )
-
+    """Return spans matching an arbitrary SpanQuery DSL condition string."""
+    logger.info("query_spans_by_custom_query [custom_query=%r project=%s]", custom_query, PHOENIX_PROJECT)
     query = SpanQuery().where(custom_query)
-    df = get_client().spans.get_spans_dataframe(
-        project_identifier=PHOENIX_PROJECT, query=query
-    )
+    df = get_client().spans.get_spans_dataframe(project_identifier=PHOENIX_PROJECT, query=query)
     records = df_to_records(df)
-    logger.info(
-        "query_spans_by_custom_query returned %d spans [custom_query=%r]",
-        len(records), custom_query,
-    )
+    logger.info("query_spans_by_custom_query returned %d spans", len(records))
     return records
+
+
+def get_decision_spans() -> list[dict]:
+    """Return all final-decision LLM spans — the call_llm span that emits outcome + confidence."""
+    logger.info("get_decision_spans [project=%s]", PHOENIX_PROJECT)
+    query = SpanQuery().where(
+        "span_kind == 'llm' and 'confidence' in output.value and 'outcome' in output.value"
+    )
+    df = get_client().spans.get_spans_dataframe(project_identifier=PHOENIX_PROJECT, query=query)
+    spans = df_to_records(df)
+    logger.info("get_decision_spans returned %d spans", len(spans))
+    return spans
