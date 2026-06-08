@@ -84,7 +84,7 @@ async def decide_alert(alert: dict) -> dict:
             None, _call_remote_agent, message
         )
         # TODO: capture session_id from remote agent when that becomes available
-        session_id = session_id or f"session-{uuid.uuid4().hex[:8]}"
+        session_id = f"session-{uuid.uuid4().hex[:8]}"
         events = []
 
     text = text.strip()
