@@ -1,16 +1,19 @@
 # Sift — AML Alert Triage System
 
-AI-powered anti-money-laundering alert triage. A React frontend talks to a FastAPI backend which delegates triage decisions to an ADK agent running on Vertex AI Agent Engine, with Phoenix/OTEL tracing via Arize.
+AI-powered anti-money-laundering alert triage. A React frontend talks to a FastAPI backend which delegates triage decisions to an ADK agent running on Vertex AI Agent Engine, with Phoenix/OTEL tracing via Arize. A standalone judge service evaluates every decision against BigQuery ground truth and writes LLM annotations back to Phoenix.
 
 ```
 Browser → Frontend (Cloud Run)
         → Backend  (Cloud Run) → Firestore
                                → Vertex AI Agent Engine
+                               │    └─ ADK agent (gemini-2.5-flash)
+                               │         └─ MCP server (sift-phoenix)
+                               │               └─ Arize Phoenix → trace spans
+                               │               └─ Backend API  → dispositions
+                               │    └─ Phoenix OTEL tracing → Arize
+                               └─ Judge Service (Cloud Run) → BigQuery (eval_ground_truth)
                                     └─ ADK agent (gemini-2.5-flash)
-                                         └─ MCP server (sift-phoenix)
-                                               └─ Arize Phoenix → trace spans
-                                               └─ Backend API  → dispositions
-                                    └─ Phoenix OTEL tracing → Arize
+                                    └─ Phoenix ← LLM annotations (eval_outcome, reasoning_quality)
 ```
 
 Built for the [Google Cloud Rapid Agent Hackathon](https://rapid-agent.devpost.com/) — Arize track. Deadline: **June 11, 2026**.
@@ -25,6 +28,7 @@ Built for the [Google Cloud Rapid Agent Hackathon](https://rapid-agent.devpost.c
 | `backend` | Cloud Run | FastAPI; reads/writes Firestore; calls Agent Engine via Vertex AI SDK |
 | `agent-service` | Vertex AI Agent Engine | ADK agent with AML tools; fetches Phoenix secrets from Secret Manager at startup |
 | `mcp_server` | in-process with agent | FastMCP server; exposes 4 tools the agent calls to check accuracy, calibration, customer history, and drift against Phoenix trace data |
+| `judge-service` | Cloud Run | ADK agent that evaluates every triage decision against BigQuery ground truth and writes `eval_outcome` + `reasoning_quality` annotations to Phoenix — see [judge-service/README.md](judge-service/README.md) |
 
 ---
 
@@ -293,6 +297,16 @@ sift/
 │   │   └── utils/                      # mcp, parse, pii, exceptions, file, mode
 │   ├── requirements.txt
 │   └── Dockerfile
+├── judge-service/
+│   ├── app/
+│   │   ├── agent.py                    # ADK agent + lookup_ground_truth FunctionTool
+│   │   ├── main.py                     # FastAPI app — POST /judge endpoint
+│   │   ├── bq/                         # BigQuery 3-tier lookup against eval_ground_truth
+│   │   ├── models/                     # AlertInput, DecisionInput, JudgeRequest/Response, FormatterOutput
+│   │   └── utils/eval.py               # expected_outcome() + eval_outcome() — deterministic, no LLM
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   └── README.md                       # Concepts, formulas, BQ tiers, rubric — read this first
 ├── migrator/                           # Standalone seed tool — not part of the Docker build
 │   ├── migrate.py                      # Idempotent seed; reads mock_data.json
 │   ├── mock_data.json                  # Fixture data for all 5 Firestore collections
