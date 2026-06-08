@@ -46,12 +46,22 @@ services:
       - ./.env
     environment:
       AGENT_URL: http://agent-service:8080
+      JUDGE_SERVICE_URL: http://judge-service:8080
       FIRESTORE_EMULATOR_HOST: firestore-emulator:8085
       GOOGLE_CLOUD_PROJECT: sift-local
     depends_on:
       firestore-emulator:
         condition: service_healthy
     command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  judge-service:
+    build: ./judge-service
+    ports:
+      - "8090:8080"
+    env_file:
+      - ./.env
+    volumes:
+      - ./credentials:/app/credentials
 
   frontend-service:
     build: ./frontend
