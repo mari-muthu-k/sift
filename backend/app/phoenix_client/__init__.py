@@ -57,8 +57,9 @@ def annotate(
     c.spans.add_span_annotation(
         span_id=span_id,
         annotation_name=name,
+        label=label,
         annotator_kind=annotator_kind,
-        explanation= "" if explanation is None else explanation
+        explanation=explanation,
     )
     logger.info("annotated span=%s name=%s label=%r annotator=%s", span_id, name, label, annotator_kind)
 
@@ -94,3 +95,19 @@ async def annotate_reasoning_quality(decision_id: str, quality: str) -> None:
         await loop.run_in_executor(_executor, bg_reasoning_quality, decision_id, quality)
     except Exception as exc:
         logger.error("Phoenix annotation error: %s", exc)
+
+
+# --- judge verdict annotations (annotator_kind=LLM, called from background tasks) ---
+
+def bg_judge_eval_outcome(decision_id: str, label: str, explanation: str) -> None:
+    try:
+        annotate(decision_id, "eval_outcome", label=label, explanation=explanation, annotator_kind="LLM")
+    except Exception as exc:
+        logger.error("judge eval_outcome annotation failed: %s", exc)
+
+
+def bg_judge_reasoning_quality(decision_id: str, label: str, explanation: str) -> None:
+    try:
+        annotate(decision_id, "reasoning_quality", label=label, explanation=explanation, annotator_kind="LLM")
+    except Exception as exc:
+        logger.error("judge reasoning_quality annotation failed: %s", exc)
