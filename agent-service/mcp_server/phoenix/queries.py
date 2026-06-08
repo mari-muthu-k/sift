@@ -1,269 +1,274 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from ..log import logger
-import httpx
-from .api_client import (
-    PHOENIX_PROJECT, BACKEND_URL,
-    query_spans_by_name, query_spans_by_input_content,
-)
-from ..utils.alert import parse_alert_id, parse_amount, df_to_records
+from .api_client import get_decision_spans, query_spans_by_input_content, query_spans_by_custom_query
+from ..utils.alert import parse_alert_id, parse_amount
 from ..utils.span import parse_output
-from .const import CALL_LLM, LLM_SPAN_KIND
+from .const import LLM_SPAN_KIND
+
+CONFIDENCE_BANDS = [(0.0, 0.5), (0.5, 0.7), (0.7, 0.85), (0.85, 1.01)]
+
+
+def _confidence_band(confidence: float) -> str:
+    for lo, hi in CONFIDENCE_BANDS:
+        if lo <= confidence < hi:
+            return f"{lo:.0%}–{hi:.0%}"
+    return "other"
+
+
+def _matches_typology(span: dict, typology: str) -> bool:
+    input_text = str(span.get("attributes.input.value", ""))
+    return typology.lower() in input_text.lower()
+
+
+def _parse_outcome_and_confidence(span: dict) -> dict | None:
+    output_text = str(span.get("attributes.llm.output_messages", ""))
+    parsed = parse_output(output_text)
+    return parsed if parsed["outcome"] else None
+
 
 def recent_decisions_for_typology(typology: str, limit: int = 30) -> dict:
-    logger.info("recent_decisions_for_typology [typology=%s limit=%d project=%s]", typology, limit, PHOENIX_PROJECT)
-
+    logger.info("recent_decisions_for_typology [typology=%s limit=%d]", typology, limit)
     try:
-        spans = query_spans_by_name(CALL_LLM,exact=False)
-        logger.info("Phoenix returned %d agent spans", len(spans))
+        decision_spans = query_spans_by_custom_query(
+            "span_kind == 'llm' and {typology} in input.value and 'confidence' in output.value and 'outcome' in output.value"
+        )
+        logger.info("fetched %d decision spans", len(decision_spans))
     except Exception as exc:
-        logger.error("Phoenix fetch failed: %s", exc)
+        logger.error("Phoenix unavailable: %s", exc)
         return {"typology": typology, "sample_size": 0, "note": f"Phoenix unavailable: {exc}"}
 
-    matched = []
-    for s in spans:
-        input_text = str(s.get("attributes.input.value", ""))
-        parsed = parse_output(str(s.get("attributes.llm.output_messages", "")))
-        if not parsed["outcome"] or typology.lower() not in input_text.lower():
+    eval_tally = {
+        "true_positive": 0, "true_negative": 0,
+        "false_positive": 0, "false_negative": 0, "deferred": 0,
+    }
+    reasoning_quality_counts: Counter = Counter()
+    matched_decisions = []
+
+    for span in decision_spans:
+        if not _matches_typology(span, typology):
+            continue
+        decision = _parse_outcome_and_confidence(span)
+        if not decision:
             continue
 
-        quality = s.get("annotations.reasoning_quality")
-        matched.append({
-            "alert_id": parse_alert_id(input_text),
-            "outcome": parsed["outcome"],
-            "confidence": parsed["confidence"],
-            "decided_at": str(s.get("start_time", "")),
-            "reasoning_quality": quality,
+        eval_outcome = span.get("annotations.eval_outcome") or "deferred"
+        eval_tally[eval_outcome] = eval_tally.get(eval_outcome, 0) + 1
+
+        reasoning_quality = span.get("annotations.reasoning_quality")
+        if reasoning_quality:
+            reasoning_quality_counts[reasoning_quality] += 1
+
+        matched_decisions.append({
+            "alert_id": parse_alert_id(str(span.get("attributes.input.value", ""))),
+            "outcome": decision["outcome"],
+            "eval_outcome": eval_outcome,
+            "decided_at": str(span.get("start_time", "")),
         })
 
-    logger.info("Typology filter: matched=%d / total=%d [typology=%s]", len(matched), len(spans), typology)
-    
-    if len(matched) == 0:
-        return {"typology": typology, "sample_size": 0, "note": "no_matching_decisions"}
-    
-    matched.sort(key=lambda r: r["decided_at"], reverse=True)
-    window = matched[:limit]
+    matched_decisions.sort(key=lambda d: d["decided_at"], reverse=True)
 
-    outcome_counts = dict(Counter(r["outcome"] for r in window))
-    quality_counts = dict(
-        Counter(r["reasoning_quality"] if r["reasoning_quality"] else "unannotated" for r in window)
-    )
+    tp = eval_tally["true_positive"]
+    tn = eval_tally["true_negative"]
+    fp = eval_tally["false_positive"]
+    fn = eval_tally["false_negative"]
+    deferred = eval_tally["deferred"]
+    evaluated_count = tp + tn + fp + fn
 
-    logger.info("Result: sample_size=%d outcome_counts=%s quality_counts=%s",
-                 len(window), outcome_counts, quality_counts)
+    accuracy = round((tp + tn) / evaluated_count, 4) if evaluated_count else None
+    fn_rate = round(fn / evaluated_count, 4) if evaluated_count else None
+    deferral_rate = round(deferred / (evaluated_count + deferred), 4) if (evaluated_count + deferred) else None
 
+    logger.info("result: sample=%d accuracy=%s fn_rate=%s [typology=%s]",
+                len(matched_decisions), accuracy, fn_rate, typology)
     return {
         "typology": typology,
-        "sample_size": len(window),
-        "outcome_counts": outcome_counts,
-        "quality_counts": quality_counts,
-        "recent_decisions": window[:5],
+        "sample_size": len(matched_decisions),
+        "accuracy": accuracy,
+        "fn_rate": fn_rate,
+        "deferral_rate": deferral_rate,
+        "eval_counts": {k: v for k, v in eval_tally.items() if v > 0},
+        "quality_counts": dict(reasoning_quality_counts),
+        "recent_decisions": matched_decisions[:5],
     }
 
 
 def decisions_for_customer(customer_id: str, days: int = 30) -> dict:
     logger.info("decisions_for_customer [customer_id=%s days=%d]", customer_id, days)
-
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-    logger.info("Cutoff date: %s", cutoff)
 
     try:
-        spans = query_spans_by_input_content(customer_id, span_kind=LLM_SPAN_KIND)
-        logger.info("Phoenix returned %d agent spans", len(spans))
+        customer_spans = query_spans_by_input_content(customer_id, span_kind=LLM_SPAN_KIND)
+        logger.info("fetched %d spans for customer", len(customer_spans))
     except Exception as exc:
-        logger.error("Phoenix fetch failed: %s", exc)
+        logger.error("Phoenix unavailable: %s", exc)
         return {"customer_id": customer_id, "decision_count": 0, "note": f"Phoenix unavailable: {exc}"}
 
-    matched = []
+    matched_decisions = []
     skipped_old = 0
 
-    for s in spans:
-        input_text = str(s.get("attributes.input.value", ""))
-        # attributes.input.value is double-encoded JSON, so quotes appear as \"
+    for span in customer_spans:
+        input_text = str(span.get("attributes.input.value", ""))
+        # double-encoded JSON in input: \"customer_id\": \"C101\"
         if f'\\"customer_id\\": \\"{customer_id}\\"' not in input_text:
             continue
-        decided_at = str(s.get("start_time", ""))
+        decided_at = str(span.get("start_time", ""))
         if decided_at and decided_at < cutoff:
             skipped_old += 1
             continue
-        parsed = parse_output(str(s.get("attributes.llm.output_messages", "")))
-        if not parsed["outcome"]:
+        decision = _parse_outcome_and_confidence(span)
+        if not decision:
             continue
-        matched.append({
+        matched_decisions.append({
             "alert_id": parse_alert_id(input_text),
-            "outcome": parsed["outcome"],
+            "outcome": decision["outcome"],
             "decided_at": decided_at,
             "amount": parse_amount(input_text),
         })
 
-    logger.info("Customer filter: matched=%d skipped_old=%d [customer_id=%s]",
-                 len(matched), skipped_old, customer_id)
+    logger.info("matched=%d skipped_old=%d [customer_id=%s]", len(matched_decisions), skipped_old, customer_id)
 
-    outcomes = [r["outcome"] for r in matched]
-    if not outcomes:
-        consistency = "no_prior_decisions"
-    elif len(set(outcomes)) == 1:
-        consistency = "consistent"
+    all_outcomes = [d["outcome"] for d in matched_decisions]
+    if not all_outcomes:
+        routing_consistency = "no_prior_decisions"
+    elif len(set(all_outcomes)) == 1:
+        routing_consistency = "consistent"
     else:
-        consistency = "mixed"
-
-    logger.info("Result: decision_count=%d consistency=%s [customer_id=%s]",
-                 len(matched), consistency, customer_id)
+        routing_consistency = "mixed"
 
     return {
         "customer_id": customer_id,
-        "decision_count": len(matched),
-        "outcomes": matched,
-        "prior_routing_consistency": consistency,
+        "decision_count": len(matched_decisions),
+        "outcomes": matched_decisions,
+        "prior_routing_consistency": routing_consistency,
     }
 
 
 def recent_calibration_stats(typology: str) -> dict:
     logger.info("recent_calibration_stats [typology=%s]", typology)
-
-    # dispositions live in FastAPI; Phoenix annotation flow can replace this later
-    # TODO: replace with Phoenix annotation lookup once dispositions are logged as annotations
-    url = f"{BACKEND_URL}/api/v1/dispositions"
-    logger.info("Fetching dispositions from backend [url=%s typology=%s]", url, typology)
-
     try:
-        resp = httpx.get(url, params={"typology": typology}, timeout=5.0)
-        resp.raise_for_status()
-        dispositions = resp.json()
-        logger.info("Backend returned %d dispositions [typology=%s]", len(dispositions), typology)
+        decision_spans = get_decision_spans()
+        logger.info("fetched %d decision spans", len(decision_spans))
     except Exception as exc:
-        logger.warning("Backend unavailable: %s", exc)
-        return {"typology": typology, "sample_size": 0, "calibration_gap": None, "note": "backend_unavailable"}
+        logger.error("Phoenix unavailable: %s", exc)
+        return {"typology": typology, "sample_size": 0, "calibration_gap": None, "note": f"Phoenix unavailable: {exc}"}
 
-    if not dispositions:
-        logger.info("No dispositions for typology=%s", typology)
-        return {"typology": typology, "sample_size": 0, "calibration_gap": None, "note": "no_disposition_data"}
+    # confidence_band -> {confidence_sum, correct_count, total_count}
+    band_stats: dict[str, dict] = {}
 
-    correct = 0
-    total_confidence = 0.0
-    n = 0
-    skipped_routed = 0
-    for d in dispositions:
-        agent_outcome = d.get("agent_outcome", "")
-        analyst_outcome = d.get("analyst_outcome", "")
-        confidence = d.get("agent_confidence")
-        if not agent_outcome or not analyst_outcome or confidence is None:
+    for span in decision_spans:
+        if not _matches_typology(span, typology):
             continue
-        if agent_outcome == "route_to_analyst":
-            skipped_routed += 1
+        eval_outcome = span.get("annotations.eval_outcome")
+        if eval_outcome in (None, "deferred"):
             continue
-        analyst_mapped = "auto_escalate" if analyst_outcome == "escalated" else "auto_clear"
-        if agent_outcome == analyst_mapped:
-            correct += 1
-        total_confidence += confidence
-        n += 1
+        decision = _parse_outcome_and_confidence(span)
+        if not decision or decision["confidence"] is None:
+            continue
 
-    logger.info("Dispositions processed: total=%d comparable=%d correct=%d skipped_routed=%d",
-                 len(dispositions), n, correct, skipped_routed)
+        confidence = float(decision["confidence"])
+        is_correct = 1 if eval_outcome in ("true_positive", "true_negative") else 0
+        band = _confidence_band(confidence)
+        stats = band_stats.setdefault(band, {"confidence_sum": 0.0, "correct_count": 0, "total_count": 0})
+        stats["confidence_sum"] += confidence
+        stats["correct_count"] += is_correct
+        stats["total_count"] += 1
 
-    if n == 0:
-        return {"typology": typology, "sample_size": 0, "calibration_gap": None, "note": "no_comparable_data"}
+    total_evaluated = sum(s["total_count"] for s in band_stats.values())
+    if total_evaluated == 0:
+        return {"typology": typology, "sample_size": 0, "calibration_gap": None, "note": "no_eval_data"}
 
-    actual_accuracy = correct / n
-    claimed_avg = total_confidence / n
-    gap = round(claimed_avg - actual_accuracy, 4)
+    mean_confidence = sum(s["confidence_sum"] for s in band_stats.values()) / total_evaluated
+    actual_accuracy = sum(s["correct_count"] for s in band_stats.values()) / total_evaluated
+    calibration_gap = round(mean_confidence - actual_accuracy, 4)
 
-    logger.info("Calibration: claimed=%.3f actual=%.3f gap=%+.3f [typology=%s n=%d]",
-                 claimed_avg, actual_accuracy, gap, typology, n)
+    per_band = [
+        {
+            "band": band,
+            "n": stats["total_count"],
+            "mean_confidence": round(stats["confidence_sum"] / stats["total_count"], 4),
+            "accuracy": round(stats["correct_count"] / stats["total_count"], 4),
+            "gap": round(stats["confidence_sum"] / stats["total_count"] - stats["correct_count"] / stats["total_count"], 4),
+        }
+        for band, stats in band_stats.items()
+    ]
 
+    logger.info("result: n=%d mean_conf=%.3f accuracy=%.3f gap=%+.3f [typology=%s]",
+                total_evaluated, mean_confidence, actual_accuracy, calibration_gap, typology)
     return {
         "typology": typology,
-        "sample_size": n,
-        "claimed_avg_confidence": round(claimed_avg, 4),
+        "sample_size": total_evaluated,
+        "claimed_avg_confidence": round(mean_confidence, 4),
         "actual_accuracy": round(actual_accuracy, 4),
-        "calibration_gap": gap,
+        "calibration_gap": calibration_gap,
+        "per_band": per_band,
     }
 
 
 def current_drift_signal(typology: str) -> dict:
     logger.info("current_drift_signal [typology=%s]", typology)
-
     try:
-        spans = query_spans_by_input_content(typology, span_kind=LLM_SPAN_KIND)
-        logger.info("Phoenix returned %d agent spans", len(spans))
+        decision_spans = get_decision_spans()
+        logger.info("fetched %d decision spans", len(decision_spans))
     except Exception as exc:
-        logger.error("Phoenix fetch failed: %s", exc)
+        logger.error("Phoenix unavailable: %s", exc)
         return {"typology": typology, "drift_detected": False, "note": f"Phoenix unavailable: {exc}"}
 
-    url = f"{BACKEND_URL}/api/v1/dispositions"
-    logger.info("Fetching dispositions for drift calc [url=%s typology=%s]", url, typology)
-    try:
-        resp = httpx.get(url, params={"typology": typology}, timeout=5.0)
-        resp.raise_for_status()
-        dispositions = {d["alert_id"]: d for d in resp.json()}
-        logger.info("Backend returned %d dispositions", len(dispositions))
-    except Exception as exc:
-        logger.warning("Backend unavailable for drift calc: %s", exc)
-        dispositions = {}
-
-    matched = []
-    for s in spans:
-        input_text = str(s.get("attributes.input.value", ""))
-        if typology.lower() not in input_text.lower():
+    evaluated_decisions = []
+    for span in decision_spans:
+        if not _matches_typology(span, typology):
             continue
-        parsed = parse_output(str(s.get("attributes.llm.output_messages", "")))
-        if not parsed["outcome"]:
+        eval_outcome = span.get("annotations.eval_outcome")
+        if eval_outcome in (None, "deferred"):
             continue
-        matched.append({
-            "alert_id": parse_alert_id(input_text),
-            "outcome": parsed["outcome"],
-            "decided_at": str(s.get("start_time", "")),
+        evaluated_decisions.append({
+            "eval_outcome": eval_outcome,
+            "decided_at": str(span.get("start_time", "")),
         })
 
-    matched.sort(key=lambda r: r["decided_at"], reverse=True)
-    recent_window = matched[:200]
-    prior_window = matched[200:400]
+    evaluated_decisions.sort(key=lambda d: d["decided_at"], reverse=True)
+    recent_window = evaluated_decisions[:200]
+    baseline_window = evaluated_decisions[200:400]
 
-    logger.info("Window split: total=%d recent=%d prior=%d [typology=%s]",
-                 len(matched), len(recent_window), len(prior_window), typology)
+    def error_rates(window: list) -> tuple[float, float, int]:
+        count = len(window)
+        if not count:
+            return 0.0, 0.0, 0
+        fp_rate = sum(1 for d in window if d["eval_outcome"] == "false_positive") / count
+        fn_rate = sum(1 for d in window if d["eval_outcome"] == "false_negative") / count
+        return fp_rate, fn_rate, count
 
-    def fp_rate(window: list) -> tuple[float, int]:
-        fps, total = 0, 0
-        for r in window:
-            d = dispositions.get(r.get("alert_id"))
-            if not d:
-                continue
-            agent_cleared = r["outcome"] == "auto_clear"
-            analyst_escalated = d.get("analyst_outcome") == "escalated"
-            agent_escalated = r["outcome"] == "auto_escalate"
-            analyst_cleared = d.get("analyst_outcome") == "cleared"
-            if (agent_cleared and analyst_escalated) or (agent_escalated and analyst_cleared):
-                fps += 1
-            total += 1
-        return (fps / total if total > 0 else 0.0), total
+    recent_fp_rate, recent_fn_rate, recent_count = error_rates(recent_window)
+    baseline_fp_rate, baseline_fn_rate, baseline_count = error_rates(baseline_window)
 
-    current_fp, current_n = fp_rate(recent_window)
-    baseline_fp, baseline_n = fp_rate(prior_window)
+    logger.info("windows: recent=%d baseline=%d [typology=%s]", recent_count, baseline_count, typology)
 
-    logger.info("FP rates: current=%.4f (n=%d) baseline=%.4f (n=%d) [typology=%s]",
-                 current_fp, current_n, baseline_fp, baseline_n, typology)
-
-    if current_n < 30 or baseline_n < 30:
-        logger.info("Insufficient data: current_n=%d baseline_n=%d (need >=30)", current_n, baseline_n)
+    if recent_count < 30 or baseline_count < 30:
         return {
             "typology": typology,
             "drift_detected": False,
-            "current_fp_rate": round(current_fp, 4),
-            "baseline_fp_rate": round(baseline_fp, 4),
-            "change_percent": 0.0,
+            "current_fp_rate": round(recent_fp_rate, 4),
+            "current_fn_rate": round(recent_fn_rate, 4),
+            "baseline_fp_rate": round(baseline_fp_rate, 4),
+            "baseline_fn_rate": round(baseline_fn_rate, 4),
+            "fp_change_pct": 0.0,
+            "fn_change_pct": 0.0,
             "note": "insufficient_data",
         }
 
-    change = ((current_fp - baseline_fp) / baseline_fp * 100) if baseline_fp > 0 else 0.0
-    drift_detected = abs(change) > 20
+    fp_change_pct = ((recent_fp_rate - baseline_fp_rate) / baseline_fp_rate * 100) if baseline_fp_rate > 0 else 0.0
+    fn_change_pct = ((recent_fn_rate - baseline_fn_rate) / baseline_fn_rate * 100) if baseline_fn_rate > 0 else 0.0
+    drift_detected = abs(fp_change_pct) > 20 or abs(fn_change_pct) > 20
 
-    logger.info("Drift result: detected=%s change=%.1f%% current_fp=%.4f baseline_fp=%.4f [typology=%s]",
-                 drift_detected, change, current_fp, baseline_fp, typology)
-
+    logger.info("drift=%s fp_change=%.1f%% fn_change=%.1f%% [typology=%s]",
+                drift_detected, fp_change_pct, fn_change_pct, typology)
     return {
         "typology": typology,
         "drift_detected": drift_detected,
-        "current_fp_rate": round(current_fp, 4),
-        "baseline_fp_rate": round(baseline_fp, 4),
-        "change_percent": round(change, 2),
+        "current_fp_rate": round(recent_fp_rate, 4),
+        "current_fn_rate": round(recent_fn_rate, 4),
+        "baseline_fp_rate": round(baseline_fp_rate, 4),
+        "baseline_fn_rate": round(baseline_fn_rate, 4),
+        "fp_change_pct": round(fp_change_pct, 2),
+        "fn_change_pct": round(fn_change_pct, 2),
     }

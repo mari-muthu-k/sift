@@ -13,19 +13,35 @@ export function getAlert(alertId: string): Promise<AlertDetail> {
   return req(`/alerts/${alertId}`);
 }
 
-export function postDecision(alertId: string): Promise<Decision> {
-  return req(`/decisions/${alertId}`, { method: 'POST' });
+export function getDecisions(): Promise<Decision[]> {
+  return req('/decisions');
 }
 
 export function getDecision(alertId: string): Promise<Decision> {
   return req(`/decisions/${alertId}`);
 }
 
-export function postDisposition(alertId: string, outcome: string): Promise<Disposition> {
+export function getDispositionsList(): Promise<Disposition[]> {
+  return req('/dispositions/list');
+}
+
+export function postDecision(alertId: string): Promise<Decision> {
+  return req(`/decisions/${alertId}`, { method: 'POST' });
+}
+
+export function postAnnotation(alertId: string, reasoningQuality: string): Promise<{ annotated: boolean }> {
+  return req(`/decisions/${alertId}/annotate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reasoning_quality: reasoningQuality }),
+  });
+}
+
+export function postDisposition(alertId: string, outcome: string, rationale?: string): Promise<Disposition> {
   return req(`/dispositions/${alertId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ outcome }),
+    body: JSON.stringify({ outcome, ...(rationale ? { rationale } : {}) }),
   });
 }
 

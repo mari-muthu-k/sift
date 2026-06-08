@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Alert, AlertDetail, Decision } from '../interfaces/types';
-import { getAlerts, getAlert, postDecision } from '../api/main';
+import type { Alert } from '../interfaces/types';
+import { getAlerts, postDecision } from '../api/main';
 import { AlertList } from '../components/AlertList';
-import { OutcomeBadge } from '../components/OutcomeBadge';
 import { fmtCurrency, fmtDate } from '../utils/format';
 import { tick, alertSound, confirm as confirmSound } from '../utils/sounds';
 
@@ -29,18 +28,12 @@ export default function Queue() {
   const [refetch, setRefetch] = useState(0);
 
   const [typologyFilter, setTypologyFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'decided'>('all');
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [activeDecision, setActiveDecision] = useState<Decision | null>(null);
-  const [activeDisposition, setActiveDisposition] = useState<AlertDetail['disposition'] | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
 
   const [thinking, setThinking] = useState(false);
   const [thinkingStep, setThinkingStep] = useState(0);
   const [thinkingVisible, setThinkingVisible] = useState(true);
-  const [decisionVisible, setDecisionVisible] = useState(false);
-  const [decisionFlash, setDecisionFlash] = useState(false);
 
   const [shimmerKey, setShimmerKey] = useState(0);
   const [progressPct, setProgressPct] = useState(0);
@@ -52,7 +45,7 @@ export default function Queue() {
   // Trigger shimmer when a pending alert is newly selected
   useEffect(() => {
     const a = alerts.find((x) => x.id === selectedId);
-    if (a?.status === 'pending' && !thinking && !activeDecision) {
+    if (a?.status === 'pending' && !thinking) {
       setShimmerKey((k) => k + 1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -90,7 +83,7 @@ export default function Queue() {
     }
 
     load();
-    const id = setInterval(load, 8000);
+    const id = setInterval(load, 30000);
     return () => {
       mounted = false;
       clearInterval(id);
@@ -115,37 +108,18 @@ export default function Queue() {
     return () => clearInterval(id);
   }, [thinking]);
 
-  const handleSelect = async (alert: Alert) => {
+  const handleSelect = (alert: Alert) => {
     if (selectedId === alert.id) return;
     tick();
     setSelectedId(alert.id);
-    setActiveDecision(null);
-    setActiveDisposition(null);
-    setDecisionVisible(false);
     setThinking(false);
     setProgressVisible(false);
     setProgressPct(0);
-
-    if (alert.status === 'decided') {
-      setDetailLoading(true);
-      try {
-        const detail = await getAlert(alert.id);
-        setActiveDecision(detail.decision ?? null);
-        setActiveDisposition(detail.disposition ?? null);
-        setDecisionVisible(true);
-      } catch {
-        // fail silently; user can click again
-      } finally {
-        setDetailLoading(false);
-      }
-    }
   };
 
   const handleProcess = async () => {
     if (!selectedAlert || thinking) return;
     setThinking(true);
-    setActiveDecision(null);
-    setDecisionVisible(false);
     setShimmerKey(0);
 
     setProgressPct(0);
@@ -164,15 +138,7 @@ export default function Queue() {
         setThinking(false);
         setProgressVisible(false);
         setProgressPct(0);
-        setActiveDecision(result);
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            setDecisionVisible(true);
-            setDecisionFlash(true);
-            setTimeout(() => setDecisionFlash(false), 700);
-          }),
-        );
-        setRefetch((r) => r + 1);
+        navigate(`/decision/${result.alert_id}`);
       }, wait);
     } catch {
       setThinking(false);
@@ -185,11 +151,9 @@ export default function Queue() {
   const selectedAlert = alerts.find((a) => a.id === selectedId) ?? null;
   const isPending = selectedAlert?.status === 'pending';
 
-  const filtered = alerts.filter((a) => {
-    if (typologyFilter !== 'all' && a.typology !== typologyFilter) return false;
-    if (statusFilter !== 'all' && a.status !== statusFilter) return false;
-    return true;
-  });
+  const filtered = alerts.filter(
+    (a) => typologyFilter === 'all' || a.typology === typologyFilter,
+  );
 
   return (
     <div className="flex h-full">
@@ -240,11 +204,6 @@ export default function Queue() {
 
       {/* Right column */}
       <div className="flex-1 flex flex-col relative overflow-hidden">
-        {/* Decision border flash overlay */}
-        {decisionFlash && (
-          <div className="pointer-events-none absolute inset-0 border-2 border-amber-500/60 rounded animate-border-flash z-10" />
-        )}
-
         <div className="flex-1 overflow-y-auto p-6">
           {!selectedAlert ? (
             <div className="flex items-center justify-center h-full text-[13px] text-[#5a5a60]">
@@ -295,11 +254,7 @@ export default function Queue() {
               </div>
 
               {/* Action area */}
-              {detailLoading && (
-                <p className="text-[13px] text-[#5a5a60]">loading decision…</p>
-              )}
-
-              {!detailLoading && !thinking && !activeDecision && (
+              {!thinking && (
                 <button
                   onClick={handleProcess}
                   disabled={!isPending}
@@ -334,44 +289,6 @@ export default function Queue() {
                   >
                     {THINKING_STEPS[thinkingStep]}
                   </span>
-                </div>
-              )}
-
-              {activeDecision && (
-                <div
-                  className={`mt-2 transition-opacity duration-500 ${
-                    decisionVisible ? 'opacity-100' : 'opacity-0'
-                  }`}
-                >
-                  <div className="flex items-center gap-4 mb-3">
-                    <OutcomeBadge outcome={activeDecision.outcome} />
-                    <span className="font-mono text-[13px] text-[#5a5a60]">
-                      {(activeDecision.confidence * 100).toFixed(0)}% confidence
-                    </span>
-                  </div>
-
-                  {activeDisposition && (
-                    <p className="text-[12px] text-[#5a5a60] mb-3">
-                      disposition:{' '}
-                      <span
-                        className={
-                          activeDisposition.analyst_outcome === 'escalated'
-                            ? 'text-red-400'
-                            : 'text-emerald-400'
-                        }
-                      >
-                        {activeDisposition.analyst_outcome}
-                      </span>
-                    </p>
-                  )}
-
-                  <button
-                    onClick={() => navigate(`/decision/${activeDecision.alert_id}`)}
-                    className="text-[13px] text-amber-400 hover:text-amber-300 transition-colors flex items-center gap-1.5"
-                  >
-                    view full reasoning
-                    <span aria-hidden="true">→</span>
-                  </button>
                 </div>
               )}
             </div>

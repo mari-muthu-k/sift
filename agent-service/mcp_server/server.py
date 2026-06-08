@@ -13,18 +13,19 @@ mcp = FastMCP("sift-phoenix")
 def check_recent_accuracy(typology: str) -> dict:
     """Look up how the agent has performed recently on this typology.
 
-    Returns the count of past decisions by outcome (auto_clear / auto_escalate /
-    route_to_analyst), the distribution of reasoning-quality annotations left by
-    analysts, and the 5 most recent individual decisions.
+    Returns accuracy (tp+tn / all evaluated), fn_rate, deferral_rate, a breakdown of
+    eval_outcome counts (true_positive, true_negative, false_positive, false_negative,
+    deferred), reasoning-quality annotation counts, and the 5 most recent decisions.
 
-    Use this before deciding on a new alert to understand whether the agent has
-    been reliable on similar cases. If past decisions on this typology were mostly
-    routed to analysts, or if reasoning quality was rated weak or insufficient, be
-    more conservative and lower your confidence accordingly.
+    A high fn_rate means the agent has been missing genuine laundering cases on this
+    typology. If fn_rate > 0.15, lower your confidence and prefer escalate or
+    route_to_analyst over auto_clear. If sample_size is 0 or eval_counts is absent,
+    no ground-truth data exists yet — proceed normally.
     """
     logger.info("Tool called: check_recent_accuracy [typology=%s]", typology)
     result = recent_decisions_for_typology(typology)
-    logger.info("Tool done: check_recent_accuracy -> sample_size=%d", result.get("sample_size", 0))
+    logger.info("Tool done: check_recent_accuracy -> sample_size=%d accuracy=%s fn_rate=%s",
+                result.get("sample_size", 0), result.get("accuracy"), result.get("fn_rate"))
     return result
 
 
@@ -44,7 +45,7 @@ def check_customer_history(customer_id: str) -> dict:
     logger.info("Tool called: check_customer_history [customer_id=%s]", customer_id)
     result = decisions_for_customer(customer_id)
     logger.info("Tool done: check_customer_history -> decision_count=%d consistency=%s",
-                 result.get("decision_count", 0), result.get("prior_routing_consistency"))
+                result.get("decision_count", 0), result.get("prior_routing_consistency"))
     return result
 
 
@@ -52,38 +53,39 @@ def check_customer_history(customer_id: str) -> dict:
 def check_calibration(typology: str) -> dict:
     """Check how well the agent's confidence matched actual outcomes on this typology.
 
-    Returns the average confidence the agent claimed, the actual accuracy measured
-    against analyst dispositions, and the calibration gap (claimed minus actual).
-    A positive gap means the agent was overconfident; negative means underconfident.
+    Returns claimed_avg_confidence, actual_accuracy (from eval_outcome ground truth),
+    calibration_gap (claimed minus actual), and a per_band breakdown by confidence
+    bucket (0–50%, 50–70%, 70–85%, 85–100%).
 
-    Use this before assigning a high confidence score to verify that confidence has
-    been reliable lately on this typology. If the calibration gap is large (above
-    0.10), scale your confidence down by roughly the size of the gap. If sample
-    size is zero, no disposition data is available yet and you can proceed normally.
+    A positive gap means the agent was overconfident in that band. If the gap in your
+    current confidence band exceeds 0.10, scale your confidence down by roughly the
+    size of the gap. If sample_size is 0 or note is 'no_eval_data', no ground-truth
+    annotations exist yet — proceed normally.
     """
     logger.info("Tool called: check_calibration [typology=%s]", typology)
     result = recent_calibration_stats(typology)
     logger.info("Tool done: check_calibration -> sample_size=%d gap=%s",
-                 result.get("sample_size", 0), result.get("calibration_gap"))
+                result.get("sample_size", 0), result.get("calibration_gap"))
     return result
 
 
 @mcp.tool()
 def check_drift(typology: str) -> dict:
-    """Check whether the agent's performance on this typology has drifted recently.
+    """Check whether the agent's error rates on this typology have drifted recently.
 
-    Compares the false-positive rate (agent and analyst disagreements) between the
-    most recent 200 decisions and the 200 decisions before that. Returns
-    drift_detected=true if the FP rate changed by more than 20% relative to the
-    baseline. Returns note='insufficient_data' if fewer than 30 dispositioned
-    decisions exist in either window.
+    Compares fp_rate and fn_rate between the most recent 200 evaluated decisions and
+    the 200 before that. Returns drift_detected=true if either rate changed by more
+    than 20% relative to baseline. Also returns fp_change_pct and fn_change_pct.
+    Returns note='insufficient_data' if fewer than 30 evaluated decisions exist in
+    either window.
 
-    Use this when about to auto-decide on a typology that may be experiencing
-    drift. If drift is detected, prefer routing to an analyst over auto-clearing or
-    auto-escalating, regardless of your computed confidence.
+    A rising fn_change_pct means the agent is increasingly missing laundering —
+    prefer escalate or route_to_analyst over auto_clear if drift is detected.
+    A rising fp_change_pct means the agent is increasingly raising false alarms —
+    prefer auto_clear or route_to_analyst over escalation if drift is detected.
     """
     logger.info("Tool called: check_drift [typology=%s]", typology)
     result = current_drift_signal(typology)
     logger.info("Tool done: check_drift -> drift_detected=%s note=%s",
-                 result.get("drift_detected"), result.get("note", ""))
+                result.get("drift_detected"), result.get("note", ""))
     return result

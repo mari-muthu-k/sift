@@ -64,7 +64,7 @@ export default function Decision() {
     }
 
     load();
-    const id = setInterval(load, 8000);
+    const id = setInterval(load, 30000);
 
     return () => {
       mounted = false;

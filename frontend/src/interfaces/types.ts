@@ -30,6 +30,7 @@ export interface Disposition {
   alert_id: string;
   analyst_outcome: string;
   noted_at: string;
+  rationale?: string;
 }
 
 export interface AlertDetail extends Alert {

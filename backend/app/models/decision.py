@@ -15,6 +15,7 @@ class Decision(BaseModel):
     reasoning: list[str]
     mcp_queries: list[McpQuery]
     decided_at: datetime
+    decision_id: str | None = None
 
 class AgentDecision(BaseModel):
     outcome: Literal["auto_clear", "auto_escalate", "route_to_analyst"]

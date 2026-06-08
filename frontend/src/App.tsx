@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState,useEffect } from 'react';
 import { NavLink, Outlet, Routes, Route } from 'react-router-dom';
 import Queue from './pages/Queue';
 import Decision from './pages/Decision';
@@ -15,6 +15,8 @@ import {
   IconPanelRight,
 } from './components/icons';
 import { isMuted, toggleMute } from './utils/sounds';
+import logoSVG from "./assets/logo.svg";
+
 
 const NAV_ITEMS = [
   { label: 'queue', to: '/', end: true, Icon: IconQueue },
@@ -46,11 +48,10 @@ function Sidebar({
         }`}
       >
         {collapsed ? (
-          <span className="text-[15px] font-semibold tracking-tight select-none">S</span>
+            <img src={logoSVG} alt="Sift logo" className="w-6 h-6 mb-1" />
         ) : (
           <div>
-            <p className="text-[15px] font-semibold leading-tight tracking-tight">Sift</p>
-            <p className="text-[11px] text-[#5a5a60] leading-tight">AML alert triage</p>
+            <img src={logoSVG} alt="Sift logo" className="w-8 h-8 mb-1" />
           </div>
         )}
       </div>
@@ -144,6 +145,11 @@ function Layout() {
     setCollapsed(next);
     localStorage.setItem('sift-sidebar-collapsed', String(next));
   }
+
+  useEffect(() => {
+    var ele = '<link rel="icon" href="' + logoSVG + '" sizes="any" type="image/svg+xml">';
+    document.head.insertAdjacentHTML("beforeend", ele);
+  },[]);
 
   return (
     <div className="h-screen flex bg-[#0a0a0b] text-[#ededee] overflow-hidden">
