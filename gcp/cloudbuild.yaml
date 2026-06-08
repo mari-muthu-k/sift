@@ -19,30 +19,50 @@ substitutions:
   _REGION: us-central1
   _BACKEND_SERVICE: sift-backend
   _FRONTEND_SERVICE: sift-frontend
+  _JUDGE_SERVICE: sift-judge
   _IMAGE_TAG: latest
 
 options:
   logging: CLOUD_LOGGING_ONLY
 
 steps:
-  # ── 1. backend-service ───────────────────────────────────────────────────────
+  # ── 1. judge-service ─────────────────────────────────────────────────────────
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
-    id: deploy-backend-service
+    id: deploy-judge-service
     args:
       - bash
       - -c
       - |
+        gcloud run deploy ${_JUDGE_SERVICE} \
+          --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_JUDGE_SERVICE}:${_IMAGE_TAG} \
+          --region ${_REGION} \
+          --platform managed \
+          --no-allow-unauthenticated \
+          --service-account "sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
+          --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION},GOOGLE_GENAI_USE_VERTEXAI=1" \
+          --project $PROJECT_ID
+
+  # ── 2. backend-service ───────────────────────────────────────────────────────
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    id: deploy-backend-service
+    waitFor: [deploy-judge-service]
+    args:
+      - bash
+      - -c
+      - |
+        JUDGE_URL=$$(gcloud run services describe ${_JUDGE_SERVICE} \
+          --region ${_REGION} --project $PROJECT_ID --format 'value(status.url)')
         gcloud run deploy ${_BACKEND_SERVICE} \
           --image ${_REGION}-docker.pkg.dev/$PROJECT_ID/sift/${_BACKEND_SERVICE}:${_IMAGE_TAG} \
           --region ${_REGION} \
           --platform managed \
           --allow-unauthenticated \
           --service-account "sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
-          --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION}" \
+          --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION},JUDGE_SERVICE_URL=$$JUDGE_URL" \
           --set-secrets "AGENT_ENGINE_RESOURCE_NAME=agent-engine-resource-name:latest" \
           --project $PROJECT_ID
 
-  # ── 2. frontend ──────────────────────────────────────────────────────────────
+  # ── 3. frontend ──────────────────────────────────────────────────────────────
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
     id: deploy-frontend
     waitFor: [deploy-backend-service]

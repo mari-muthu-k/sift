@@ -34,6 +34,13 @@ jobs:
           push: true
           tags: us-central1-docker.pkg.dev/${{ vars.GOOGLE_CLOUD_PROJECT }}/sift/sift-backend:${{ steps.tag.outputs.tag }}
 
+      - name: Build and push judge
+        uses: docker/build-push-action@v5
+        with:
+          context: ./judge-service
+          push: true
+          tags: us-central1-docker.pkg.dev/${{ vars.GOOGLE_CLOUD_PROJECT }}/sift/sift-judge:${{ steps.tag.outputs.tag }}
+
       - name: Build and push frontend
         uses: docker/build-push-action@v5
         with:

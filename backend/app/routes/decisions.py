@@ -3,11 +3,13 @@ from datetime import datetime, timezone
 from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel
+from models.alert import Alert
 from models.decision import Decision
 from repositories import alerts as alert_repo
 from repositories import decisions as decision_repo
 from agent_client import decide_alert as _call_agent
-from phoenix_client import annotate_reasoning_quality, bg_eval_outcome
+from judge_client import call_judge
+from phoenix_client import annotate_reasoning_quality, bg_eval_outcome, bg_judge_eval_outcome, bg_judge_reasoning_quality
 from utils.eval import compute_eval_outcome
 
 router = APIRouter()
@@ -57,14 +59,23 @@ async def decide_alert(alert_id: str, background: BackgroundTasks) -> Decision:
     updated = alert.model_copy(update={"status": "decided"})
     alert_repo.upsert(updated)
 
-    # TODO : Add vector search to search similar events to evaluate this response
-    # label = compute_eval_outcome(result["outcome"], similiar_case_outcome)
-    # background.add_task(bg_eval_outcome, decision_id, label)
-
+    background.add_task(_bg_judge, alert, decision)
     return decision
 
 
-# Used by analyst to annotate certain spans while overiding 
+async def _bg_judge(alert: Alert, decision: Decision) -> None:
+    """Call the judge service and write both verdict annotations onto the call_llm span."""
+    import asyncio
+    verdict = await call_judge(alert, decision)
+    if verdict is None or not decision.decision_id:
+        return
+    rationale = verdict.get("rationale", "")
+    loop = asyncio.get_event_loop()
+    loop.run_in_executor(None, bg_judge_eval_outcome, decision.decision_id, verdict["eval_outcome"], rationale)
+    loop.run_in_executor(None, bg_judge_reasoning_quality, decision.decision_id, verdict["reasoning_quality"], rationale)
+
+
+# Used by analyst to annotate certain spans while overriding
 @router.post("/decisions/{alert_id}/annotate")
 async def annotate_decision(alert_id: str, body: AnnotateRequest) -> dict:
     decision = decision_repo.get(alert_id)
