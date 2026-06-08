@@ -33,6 +33,7 @@ export default function Analyst() {
   const [overridePending, setOverridePending] = useState<{
     outcome: 'cleared' | 'escalated';
     quality: ReasoningQuality | null;
+    rationale: string;
   } | null>(null);
 
   useEffect(() => {
@@ -133,12 +134,12 @@ export default function Analyst() {
 
   // Auto-decided: override agent's decision (annotation required)
   const handleOverrideSubmit = async () => {
-    if (!selectedId || !overridePending?.quality || disposing) return;
+    if (!selectedId || !overridePending?.quality || !overridePending.rationale.trim() || disposing) return;
     confirmSound();
     setDisposing(true);
     setDismissing(true);
     try {
-      await postDisposition(selectedId, overridePending.outcome);
+      await postDisposition(selectedId, overridePending.outcome, overridePending.rationale.trim());
       // Annotation is best-effort — don't block the disposition
       postAnnotation(selectedId, overridePending.quality).catch(() => {});
       removeFromQueue(selectedId);
@@ -355,6 +356,7 @@ export default function Analyst() {
                     setOverridePending({
                       outcome: outcome === 'auto_clear' ? 'escalated' : 'cleared',
                       quality: null,
+                      rationale: '',
                     });
                   }}
                   className="w-full h-10 rounded text-[12px] text-[#5a5a60] border border-[#1f1f23] hover:text-amber-400 hover:border-amber-900/50 transition-colors"
@@ -390,10 +392,19 @@ export default function Analyst() {
                     </button>
                   ))}
                 </div>
-                <div className="flex gap-2 pt-1">
+                <textarea
+                  value={overridePending.rationale}
+                  onChange={(e) =>
+                    setOverridePending((prev) => prev ? { ...prev, rationale: e.target.value } : null)
+                  }
+                  placeholder="why are you overriding? (required)"
+                  rows={2}
+                  className="w-full rounded border border-[#1f1f23] bg-[#0c0c0e] text-[12px] text-[#9a9aa0] placeholder-[#3a3a40] px-2.5 py-2 resize-none focus:outline-none focus:border-amber-900/60"
+                />
+                <div className="flex gap-2">
                   <button
                     onClick={handleOverrideSubmit}
-                    disabled={!overridePending.quality || disposing}
+                    disabled={!overridePending.quality || !overridePending.rationale.trim() || disposing}
                     className="flex-1 h-9 rounded text-[12px] font-medium bg-amber-600 text-amber-50 hover:bg-amber-500 disabled:opacity-40 transition-colors"
                   >
                     {disposing ? 'submitting…' : 'confirm override'}

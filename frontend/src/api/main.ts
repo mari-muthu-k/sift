@@ -37,11 +37,11 @@ export function postAnnotation(alertId: string, reasoningQuality: string): Promi
   });
 }
 
-export function postDisposition(alertId: string, outcome: string): Promise<Disposition> {
+export function postDisposition(alertId: string, outcome: string, rationale?: string): Promise<Disposition> {
   return req(`/dispositions/${alertId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ outcome }),
+    body: JSON.stringify({ outcome, ...(rationale ? { rationale } : {}) }),
   });
 }
 
