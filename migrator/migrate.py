@@ -35,17 +35,9 @@ def main():
     raw = json.loads((HERE / "mock_data.json").read_text())
 
     alerts      = [Alert.model_validate(a)       for a in raw["alerts"]]
-    decisions   = [Decision.model_validate(d)     for d in raw["decisions"]]
-    dispositions= [Disposition.model_validate(d)  for d in raw["dispositions"]]
-    signals     = [DriftSignal.model_validate(s)  for s in raw["drift_signals"]]
-    proposals   = [FixProposal.model_validate(p)  for p in raw["proposals"]]
 
     runs = [
         ("alerts",        [(a.id,       a.model_dump()) for a in alerts]),
-        ("decisions",     [(d.alert_id, d.model_dump()) for d in decisions]),
-        ("dispositions",  [(d.alert_id, d.model_dump()) for d in dispositions]),
-        ("drift_signals", [(f"{s.typology}_{s.metric}", s.model_dump()) for s in signals]),
-        ("proposals",     [(p.id,       p.model_dump()) for p in proposals]),
     ]
 
     for name, docs in runs:
