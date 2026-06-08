@@ -59,7 +59,7 @@ steps:
           --allow-unauthenticated \
           --service-account "sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
           --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION},JUDGE_SERVICE_URL=$$JUDGE_URL" \
-          --set-secrets "AGENT_ENGINE_RESOURCE_NAME=agent-engine-resource-name:latest" \
+          --set-secrets "AGENT_ENGINE_RESOURCE_NAME=agent-engine-resource-name:latest,PHOENIX_PROJECT_NAME=phoenix-project-name:latest,PHOENIX_COLLECTOR_ENDPOINT=phoenix-api-key:latest,PHOENIX_API_KEY=phoenix-api-key:latest" \
           --project $PROJECT_ID
 
   # ── 3. frontend ──────────────────────────────────────────────────────────────
