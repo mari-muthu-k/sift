@@ -31,7 +31,7 @@ def recent_decisions_for_typology(typology: str, limit: int = 30) -> dict:
     logger.info("recent_decisions_for_typology [typology=%s limit=%d]", typology, limit)
     try:
         decision_spans = query_spans_by_custom_query(
-            "span_kind == 'llm' and {typology} in input.value and 'confidence' in output.value and 'outcome' in output.value"
+            "span_kind == 'llm' and '"+typology+"' in input.value and 'confidence' in output.value and 'outcome' in output.value"
         )
         logger.info("fetched %d decision spans", len(decision_spans))
     except Exception as exc:
