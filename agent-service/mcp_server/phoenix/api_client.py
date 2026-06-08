@@ -108,3 +108,21 @@ def query_spans_by_input_content(search_text: str, span_kind: str | None = None)
         len(records), search_text, span_kind,
     )
     return records
+
+def query_spans_by_custom_query(custom_query: str) -> list[dict]:
+    """Return spans whose input.value contains search_text, optionally filtered by kind."""
+    logger.info(
+        "query_spans_by_custom_query [custom_query=%r project=%s]",
+        custom_query, PHOENIX_PROJECT,
+    )
+
+    query = SpanQuery().where(custom_query)
+    df = get_client().spans.get_spans_dataframe(
+        project_identifier=PHOENIX_PROJECT, query=query
+    )
+    records = df_to_records(df)
+    logger.info(
+        "query_spans_by_custom_query returned %d spans [custom_query=%r]",
+        len(records), custom_query,
+    )
+    return records
