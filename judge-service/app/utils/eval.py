@@ -13,4 +13,4 @@ def eval_outcome(decision_outcome: str, expected: str) -> str:
         return "false_positive" # Clean, escalated
     if not predicted_positive and ground_truth_positive: # auto_clear and auto_escalate
         return "false_negative" # Missed laundering
-    return "true_negative" # Actually clean
+    return "true_negative" # Correctly cleared
