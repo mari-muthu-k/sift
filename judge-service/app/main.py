@@ -40,7 +40,8 @@ async def judge(req: JudgeRequest) -> JudgeResponse:
             "reasoning_quality": "insufficient_evidence",
             "rationale": "evaluation unavailable",
         }
-
+    
+    # Ground truth
     gt = result["gt"]
     expected = ev.expected_outcome(gt["laundering_rate"])
     outcome = ev.eval_outcome(req.decision.outcome, expected)
