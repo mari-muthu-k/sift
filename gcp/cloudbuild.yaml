@@ -42,10 +42,26 @@ steps:
           --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${_REGION},GOOGLE_GENAI_USE_VERTEXAI=1" \
           --project $PROJECT_ID
 
+  # ── 1b. grant backend SA invoke permission on the judge service ──────────────
+  # --no-allow-unauthenticated requires an explicit run.invoker binding.
+  # Applied here (post-deploy) so the service resource already exists.
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    id: grant-judge-invoker
+    waitFor: [deploy-judge-service]
+    args:
+      - bash
+      - -c
+      - |
+        gcloud run services add-iam-policy-binding ${_JUDGE_SERVICE} \
+          --region ${_REGION} \
+          --member "serviceAccount:sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
+          --role "roles/run.invoker" \
+          --project $PROJECT_ID
+
   # ── 2. backend-service ───────────────────────────────────────────────────────
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
     id: deploy-backend-service
-    waitFor: [deploy-judge-service]
+    waitFor: [grant-judge-invoker]
     args:
       - bash
       - -c

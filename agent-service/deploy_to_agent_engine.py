@@ -100,7 +100,7 @@ def main() -> None:
     env_vars = {
         "PHOENIX_COLLECTOR_ENDPOINT": os.getenv("PHOENIX_COLLECTOR_ENDPOINT", ""),
         "PHOENIX_API_KEY": os.getenv("PHOENIX_API_KEY", ""),
-        "PHOENIX_PROJECT_NAME" : os.getenv("PHOENIX_PROJECT_NAME") 
+        "PHOENIX_PROJECT_NAME" : os.getenv("PHOENIX_PROJECT_NAME" , "Sift-Prod") 
     }
 
     logger.info("Deploying to Agent Engine (Phoenix endpoint: %s)", env_vars["PHOENIX_COLLECTOR_ENDPOINT"] or "not set")

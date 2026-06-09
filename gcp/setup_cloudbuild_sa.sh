@@ -74,6 +74,19 @@ gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
   --role="roles/datastore.user"
 echo "  Granted roles/datastore.user to sift-backend-sa"
 
+# Grant sift-backend-sa BigQuery access for the judge service.
+# The judge Cloud Run service runs as sift-backend-sa and queries
+# sift.eval_ground_truth — it needs dataViewer to read rows and jobUser to run queries.
+echo "Granting sift-backend-sa BigQuery access (judge service)..."
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:sift-backend-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --role="roles/bigquery.dataViewer"
+echo "  Granted roles/bigquery.dataViewer to sift-backend-sa"
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:sift-backend-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --role="roles/bigquery.jobUser"
+echo "  Granted roles/bigquery.jobUser to sift-backend-sa"
+
 # Grant sift-backend-sa access to the Agent Engine resource name secret.
 # The secret is created by deploy_to_agent_engine.py on first run;
 # this binding must exist before the backend Cloud Run service reads it.
@@ -89,3 +102,5 @@ echo "  1. Set the SA on your Cloud Build trigger: ${SA_EMAIL}"
 echo "  2. Set GitHub Actions variable GCP_DEPLOY_SA=${SA_EMAIL}"
 echo "  3. Run deploy_to_agent_engine.py once to create the agent-engine-resource-name secret,"
 echo "     then re-run this script (or the add-iam-policy-binding above) to grant backend access."
+echo "  4. The sift-judge Cloud Run invoker binding for sift-backend-sa is applied automatically"
+echo "     by cloudbuild.yaml on every deploy — no manual step needed."
