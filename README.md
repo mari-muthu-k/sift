@@ -162,11 +162,23 @@ gcloud projects add-iam-policy-binding $PROJECT_ID \
   --member="serviceAccount:sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/aiplatform.user"
 
+# BigQuery access — judge service runs as sift-backend-sa and queries sift.eval_ground_truth
+gcloud projects add-iam-policy-binding $PROJECT_ID \
+  --member="serviceAccount:sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/bigquery.dataViewer"
+
+gcloud projects add-iam-policy-binding $PROJECT_ID \
+  --member="serviceAccount:sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/bigquery.jobUser"
+
 # Grant backend SA access to the agent resource name secret
 # (run this after the first agent deploy, which creates the secret)
 gcloud secrets add-iam-policy-binding agent-engine-resource-name \
   --member="serviceAccount:sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/secretmanager.secretAccessor" --project=$PROJECT_ID
+
+# Note: the run.invoker binding for the judge Cloud Run service is applied
+# automatically by cloudbuild.yaml on every deploy — no manual step needed.
 ```
 
 ### 4. Store Phoenix secrets in Secret Manager
