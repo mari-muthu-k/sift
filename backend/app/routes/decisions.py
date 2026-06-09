@@ -53,6 +53,8 @@ async def decide_alert(alert_id: str, background: BackgroundTasks) -> Decision:
         mcp_queries=[],
         decided_at=datetime.now(timezone.utc),
         decision_id=decision_id,
+        parent_span_id=result.get("parent_span_id"),
+        call_llm_span_id=result.get("call_llm_span_id"),
     )
     decision_repo.upsert(decision)
 
@@ -71,8 +73,8 @@ async def _bg_judge(alert: Alert, decision: Decision) -> None:
         return
     rationale = verdict.get("rationale", "")
     loop = asyncio.get_event_loop()
-    loop.run_in_executor(None, bg_judge_eval_outcome, decision.decision_id, verdict["eval_outcome"], rationale)
-    loop.run_in_executor(None, bg_judge_reasoning_quality, decision.decision_id, verdict["reasoning_quality"], rationale)
+    loop.run_in_executor(None, bg_judge_eval_outcome, decision.decision_id, verdict["eval_outcome"], rationale, decision.call_llm_span_id)
+    loop.run_in_executor(None, bg_judge_reasoning_quality, decision.decision_id, verdict["reasoning_quality"], rationale, decision.call_llm_span_id)
 
 
 # Used by analyst to annotate certain spans while overriding
@@ -84,5 +86,5 @@ async def annotate_decision(alert_id: str, body: AnnotateRequest) -> dict:
     if not decision.decision_id:
         raise HTTPException(status_code=422, detail="No decision_id stored — cannot annotate")
 
-    await annotate_reasoning_quality(decision.decision_id, body.reasoning_quality)
+    await annotate_reasoning_quality(decision.decision_id, body.reasoning_quality, decision.call_llm_span_id)
     return {"annotated": True}

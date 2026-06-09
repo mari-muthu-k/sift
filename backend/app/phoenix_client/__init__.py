@@ -39,21 +39,14 @@ def resolve(client: Client, decision_id: str, retries: int = 4, backoff: float =
     return None
 
 
-def annotate(
-    decision_id: str,
+def annotate_span_id(
+    c: Client,
+    span_id: str,
     name: str,
     label: str | None = None,
     explanation: str | None = None,
     annotator_kind: str = "HUMAN",
 ) -> None:
-    c = client()
-    if c is None:
-        logger.warning("PHOENIX_COLLECTOR_ENDPOINT not set — skipping %s annotation", name)
-        return
-    span_id = resolve(c, decision_id)
-    if not span_id:
-        return
-
     c.spans.add_span_annotation(
         span_id=span_id,
         annotation_name=name,
@@ -64,50 +57,73 @@ def annotate(
     logger.info("annotated span=%s name=%s label=%r annotator=%s", span_id, name, label, annotator_kind)
 
 
+def annotate(
+    decision_id: str,
+    name: str,
+    label: str | None = None,
+    explanation: str | None = None,
+    annotator_kind: str = "HUMAN",
+    span_id: str | None = None,
+) -> None:
+    c = client()
+    if c is None:
+        logger.warning("PHOENIX_COLLECTOR_ENDPOINT not set — skipping %s annotation", name)
+        return
+
+    if span_id:
+        annotate_span_id(c, span_id, name, label=label, explanation=explanation, annotator_kind=annotator_kind)
+        return
+
+    resolved = resolve(c, decision_id)
+    if not resolved:
+        return
+    annotate_span_id(c, resolved, name, label=label, explanation=explanation, annotator_kind=annotator_kind)
+
+
 # --- sync, safe to pass directly to BackgroundTasks ---
 
-def bg_reasoning_quality(decision_id: str, quality: str) -> None:
+def bg_reasoning_quality(decision_id: str, quality: str, span_id: str | None = None) -> None:
     try:
-        annotate(decision_id, "reasoning_quality", label=quality)
+        annotate(decision_id, "reasoning_quality", label=quality, span_id=span_id)
     except Exception as exc:
         logger.error("reasoning_quality annotation failed: %s", exc)
 
 
-def bg_eval_outcome(decision_id: str, label: str) -> None:
+def bg_eval_outcome(decision_id: str, label: str, span_id: str | None = None) -> None:
     try:
-        annotate(decision_id, "eval_outcome", label=label, annotator_kind="CODE")
+        annotate(decision_id, "eval_outcome", label=label, annotator_kind="CODE", span_id=span_id)
     except Exception as exc:
         logger.error("eval_outcome annotation failed: %s", exc)
 
 
-def bg_rationale(decision_id: str, text: str) -> None:
+def bg_rationale(decision_id: str, text: str, span_id: str | None = None) -> None:
     try:
-        annotate(decision_id, "disposition_rationale", explanation=text)
+        annotate(decision_id, "disposition_rationale", explanation=text, span_id=span_id)
     except Exception as exc:
         logger.error("disposition_rationale annotation failed: %s", exc)
 
 
 # --- async wrapper for the /annotate endpoint ---
 
-async def annotate_reasoning_quality(decision_id: str, quality: str) -> None:
+async def annotate_reasoning_quality(decision_id: str, quality: str, span_id: str | None = None) -> None:
     loop = asyncio.get_event_loop()
     try:
-        await loop.run_in_executor(_executor, bg_reasoning_quality, decision_id, quality)
+        await loop.run_in_executor(_executor, bg_reasoning_quality, decision_id, quality, span_id)
     except Exception as exc:
         logger.error("Phoenix annotation error: %s", exc)
 
 
 # --- judge verdict annotations (annotator_kind=LLM, called from background tasks) ---
 
-def bg_judge_eval_outcome(decision_id: str, label: str, explanation: str) -> None:
+def bg_judge_eval_outcome(decision_id: str, label: str, explanation: str, span_id: str | None = None) -> None:
     try:
-        annotate(decision_id, "eval_outcome", label=label, explanation=explanation, annotator_kind="LLM")
+        annotate(decision_id, "eval_outcome", label=label, explanation=explanation, annotator_kind="LLM", span_id=span_id)
     except Exception as exc:
         logger.error("judge eval_outcome annotation failed: %s", exc)
 
 
-def bg_judge_reasoning_quality(decision_id: str, label: str, explanation: str) -> None:
+def bg_judge_reasoning_quality(decision_id: str, label: str, explanation: str, span_id: str | None = None) -> None:
     try:
-        annotate(decision_id, "reasoning_quality", label=label, explanation=explanation, annotator_kind="LLM")
+        annotate(decision_id, "reasoning_quality", label=label, explanation=explanation, annotator_kind="LLM", span_id=span_id)
     except Exception as exc:
         logger.error("judge reasoning_quality annotation failed: %s", exc)

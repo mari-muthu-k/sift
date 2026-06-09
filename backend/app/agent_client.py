@@ -38,8 +38,25 @@ async def shutdown() -> None:
     pass
 
 
-async def run_agent(message: str) -> tuple[str, str, list]:
-    """Run a single message through the local ADK server. Returns (text, session_id, events)."""
+def extract_span_ids(events: list) -> dict:
+    """Collect the last parent_span_id and call_llm_span_id written to session state.
+
+    The after_model_callback in the agent writes these into the session state
+    delta on each LLM turn; the final values (last turn wins) are what we want.
+    ADK serialises EventActions with camelCase aliases, so we check both forms.
+    """
+    span_ids: dict = {}
+    for event in events:
+        actions = event.get("actions") or {}
+        delta = actions.get("stateDelta") or actions.get("state_delta") or {}
+        for key in ("parent_span_id", "call_llm_span_id"):
+            if key in delta:
+                span_ids[key] = delta[key]
+    return span_ids
+
+
+async def run_agent(message: str) -> tuple[str, str, list, dict]:
+    """Run a single message through the local ADK server. Returns (text, session_id, events, span_ids)."""
     base = f"{AGENT_URL}/apps/{_ADK_APP}/users/{_ADK_USER}"
 
     async with httpx.AsyncClient(timeout=120.0) as client:
@@ -59,10 +76,12 @@ async def run_agent(message: str) -> tuple[str, str, list]:
         run.raise_for_status()
         events = run.json()
 
+    span_ids = extract_span_ids(events)
+
     for event in reversed(events):
         for part in (event.get("content") or {}).get("parts") or []:
             if part.get("text"):
-                return part["text"], session_id, events
+                return part["text"], session_id, events, span_ids
 
     raise RuntimeError("ADK returned no text")
 
@@ -76,7 +95,7 @@ async def decide_alert(alert: dict) -> dict:
     message = f"Triage this AML alert:\n\n{json.dumps(redact_alert_for_agent(alert), indent=2, default=str)}"
 
     if is_dev_mode():
-        text, session_id, events = await run_agent(message)
+        text, session_id, events, span_ids = await run_agent(message)
     else:
         if remote_app is None:
             raise RuntimeError("agentclient.startup() was not called")
@@ -86,6 +105,7 @@ async def decide_alert(alert: dict) -> dict:
         # TODO: capture session_id from remote agent when that becomes available
         session_id = f"session-{uuid.uuid4().hex[:8]}"
         events = []
+        span_ids = {}
 
     text = text.strip()
     if not text:
@@ -106,4 +126,6 @@ async def decide_alert(alert: dict) -> dict:
         "reasoning": decision.reasoning,
         "mcp_queries": mcp_queries,
         "session_id": session_id,
+        "parent_span_id": span_ids.get("parent_span_id"),
+        "call_llm_span_id": span_ids.get("call_llm_span_id"),
     }

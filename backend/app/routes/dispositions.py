@@ -28,14 +28,14 @@ def record_disposition(
 
     if decision.decision_id:
         if body.rationale:
-            background.add_task(bg_rationale, decision.decision_id, body.rationale)
+            background.add_task(bg_rationale, decision.decision_id, body.rationale, decision.call_llm_span_id)
 
         # recompute eval_outcome from human truth — only for auto-decided outcomes
         # route_to_analyst stays deferred; the agent correctly deferred
         if decision.outcome in ("auto_clear", "auto_escalate"):
             is_laundering = body.outcome == "escalated"
             label = compute_eval_outcome(decision.outcome, is_laundering)
-            background.add_task(bg_eval_outcome, decision.decision_id, label)
+            background.add_task(bg_eval_outcome, decision.decision_id, label, decision.call_llm_span_id)
 
     return d
 
