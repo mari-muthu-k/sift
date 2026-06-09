@@ -5,6 +5,7 @@ from opentelemetry import context as otel_context, trace
 from opentelemetry.trace import INVALID_SPAN_CONTEXT, NonRecordingSpan, StatusCode, Tracer
 from phoenix.otel import register
 from utils.mode import is_dev_mode
+from openinference.instrumentation import TraceConfig
 
 def fetch_secret(project: str, secret_id: str) -> str | None:
     try:
@@ -47,7 +48,10 @@ def setup_agent_tracing():
                 batch=False,
                 set_global_tracer_provider=False,
             )
-            GoogleADKInstrumentor().instrument(tracer_provider=tp)
+            GoogleADKInstrumentor().instrument(
+                tracer_provider=tp,
+                config=TraceConfig(hide_inputs=False, hide_outputs=False),
+            )
             logger.info("Phoenix tracing initialized (project=%s) in Prod mode", phoenix_project)
         return tp
     except Exception as exc:
