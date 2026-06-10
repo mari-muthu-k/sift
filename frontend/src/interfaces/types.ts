@@ -56,3 +56,27 @@ export interface FixProposal {
   status: string;
   proposed_at: string;
 }
+
+export interface TypologySummary {
+  typology: string;
+  approved_lesson_count: number;
+  open_proposal: boolean;
+  feedback_count: number;
+  accuracy_baseline: number | null;
+  accuracy_applied: number | null;
+  lift: number | null;
+}
+
+export interface LessonProposal {
+  proposal_id: string;
+  lesson: string;
+  supporting_alert_ids: string[];
+  proposed_ts: string;
+}
+
+export interface LessonEntry {
+  version: number;
+  lesson: string;
+  applied_ts: string;
+  supporting_alert_ids: string[];
+}
