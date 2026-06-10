@@ -43,9 +43,14 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Frontend at `http://localhost:5173`. Backend at `http://localhost:8000`. Agent (ADK local server) at `http://localhost:8080`.
+When running via Docker Compose:
+- **Frontend**: `http://localhost:8001`
+- **Backend**: `http://localhost:8000`
+- **Agent Service**: `http://localhost:8080`
+- **Judge Service**: `http://localhost:8090`
+- **Firestore Emulator**: `http://localhost:4000` (UI) / `8085` (API)
 
-Or run services individually:
+Or run services individually (Frontend defaults to `http://localhost:5173`):
 
 ```bash
 # Backend
@@ -65,15 +70,25 @@ cd frontend && npm install && npm run dev
 | Variable | Description |
 |---|---|
 | `IS_DEV` | `true` for local dev mode |
+| `GOOGLE_GENAI_USE_VERTEXAI` | `1` to use Vertex AI ADC instead of API key |
 | `GOOGLE_CLOUD_PROJECT` | GCP project ID |
 | `GOOGLE_CLOUD_LOCATION` | Region (`us-central1`) |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Path to service account JSON |
+| `VITE_API_URL` | Backend URL for the frontend |
+| `AGENT_URL` / `SIFT_BACKEND_URL` / `JUDGE_SERVICE_URL` | Local service URLs for cross-communication |
+| `FRONTEND_ORIGIN` | Allowed CORS origin for the backend |
+| `PII_TOKEN_SALT` | Salt used for PII tokenization |
 | `PHOENIX_API_KEY` | Arize Phoenix API key |
 | `PHOENIX_COLLECTOR_ENDPOINT` | Phoenix OTEL collector endpoint |
-| `PHOENIX_PROJECT_NAME` | Phoenix project name (default: `Sift`) |
+| `PHOENIX_PROJECT_NAME` | Phoenix project name |
 | `PROMPT_FILE_PATH` | Path to main AML prompt file |
 | `ADAPTIVE_PROMPT_FILE_PATH` | Path to adaptive prompt file |
 | `FIRESTORE_EMULATOR_HOST` | Set to `localhost:8085` when running against the local emulator |
+
+### Additional Environment Files
+
+- `deployment.env.example`: A template for deployment pipelines. Copy this to `deployment.env` to locally track and manage deployment configurations (like `GCP_DEPLOY_SA`, `GCP_WIF_PROVIDER`, `SERVICE_ACCOUNT_EMAIL`) and production Phoenix credentials.
+- `agent.env`: A standalone configuration file for running the agent service locally without the full stack.
 
 ---
 
@@ -204,6 +219,9 @@ In **GitHub → Settings → Variables**:
 | `GCP_WIF_PROVIDER` | WIF provider resource name |
 | `GCP_DEPLOY_SA` | `cloudbuild-sa@PROJECT_ID.iam.gserviceaccount.com` |
 | `GOOGLE_CLOUD_PROJECT` | GCP project ID |
+
+> [!NOTE]
+> Copy the `deployment.env.example` template to `deployment.env` in the repository root to locally and manage the agent deployment configurations and the production Phoenix credentials.
 
 ---
 
