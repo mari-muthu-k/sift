@@ -2,8 +2,8 @@ import logging
 
 from fastapi import FastAPI
 
-from . import agent
-from .models import JudgeRequest, JudgeResponse
+from . import agent, consolidation_agent
+from .models import JudgeRequest, JudgeResponse, ConsolidateRequest, ConsolidateResponse, ConsolidationOutput
 from .utils import eval as ev
 from contextlib import asynccontextmanager
 
@@ -25,6 +25,20 @@ app = FastAPI(title="Sift Judge API",
 @app.get("/health")
 def health() -> dict:
     return {"ok": True}
+
+
+@app.post("/consolidate", response_model=ConsolidateResponse)
+async def consolidate(req: ConsolidateRequest) -> ConsolidateResponse:
+    try:
+        result = await consolidation_agent.run(req)
+    except Exception as exc:
+        logger.error("consolidation agent failed: %s", exc)
+        result = ConsolidationOutput()
+    return ConsolidateResponse(
+        lesson=result.lesson,
+        supporting_alert_ids=result.supporting_alert_ids,
+        confidence=result.confidence,
+    )
 
 
 @app.post("/judge", response_model=JudgeResponse)
