@@ -1,5 +1,6 @@
-import type { Alert, AlertDetail, Decision, Disposition, DriftSignal, FixProposal } from '../interfaces/types';
+import type { Alert, AlertDetail, Decision, Disposition, DriftSignal, FixProposal, TypologySummary, LessonProposal, LessonEntry } from '../interfaces/types';
 import { req } from './base';
+export { ApiError } from './base';
 
 export function getAlerts(params?: { status?: string; typology?: string }): Promise<Alert[]> {
   const qs = new URLSearchParams();
@@ -59,4 +60,42 @@ export function adoptProposal(proposalId: string): Promise<FixProposal> {
 
 export function rejectProposal(proposalId: string): Promise<FixProposal> {
   return req(`/healing/proposals/${proposalId}/reject`, { method: 'POST' });
+}
+
+export function getTypologySummaries(): Promise<TypologySummary[]> {
+  return req('/healing/typologies');
+}
+
+export function triggerConsolidate(): Promise<{ status: string; proposals_created: number; typologies_skipped: string[] }> {
+  return req('/healing/consolidate', { method: 'POST' });
+}
+
+export function getLessonProposals(typology: string): Promise<LessonProposal[]> {
+  return req(`/healing/proposals?typology=${encodeURIComponent(typology)}`);
+}
+
+export function getLessonEntries(typology: string): Promise<LessonEntry[]> {
+  return req(`/healing/lessons?typology=${encodeURIComponent(typology)}`);
+}
+
+export function approveLessonProposal(
+  typology: string,
+  proposalId: string,
+): Promise<{ version: number; applied_ts: string }> {
+  return req('/healing/approve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ typology, proposal_id: proposalId }),
+  });
+}
+
+export function rejectLessonProposal(
+  typology: string,
+  proposalId: string,
+): Promise<{ ok: boolean }> {
+  return req('/healing/reject', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ typology, proposal_id: proposalId }),
+  });
 }

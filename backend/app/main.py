@@ -1,19 +1,27 @@
+import asyncio
 import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from routes import health, alerts, decisions, dispositions, healing
 from contextlib import asynccontextmanager
-from utils.exceptions import ExceptionBase 
+from utils.exceptions import ExceptionBase
 from log import logger
 import agent_client
+from services import consolidation
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await agent_client.startup()
+    self_healing_consolidation_task = asyncio.create_task(consolidation.scheduler_loop())
     logger.info("Sift Application is starting...")
     yield
+    self_healing_consolidation_task.cancel()
+    try:
+        await self_healing_consolidation_task
+    except asyncio.CancelledError:
+        pass
     await agent_client.shutdown()
     logger.info("Sift Application is shutting down...")
     

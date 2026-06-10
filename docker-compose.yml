@@ -49,6 +49,7 @@ services:
       JUDGE_SERVICE_URL: http://judge-service:8080
       FIRESTORE_EMULATOR_HOST: firestore-emulator:8085
       GOOGLE_CLOUD_PROJECT: sift-local
+      CONSOLIDATION_INTERVAL_MINUTES: 30
     depends_on:
       firestore-emulator:
         condition: service_healthy

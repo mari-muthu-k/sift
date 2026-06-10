@@ -35,3 +35,31 @@ class JudgeResponse(BaseModel):
 class FormatterOutput(BaseModel):
     reasoning_quality: Literal["strong", "weak", "insufficient_evidence"]
     rationale: str
+
+class BundleItem(BaseModel):
+    alert_id: str
+    analyst_outcome: str
+    analyst_rationale: str
+    agent_outcome: str | None = None
+    agent_confidence: float | None = None
+    agent_reasoning: list[str] = []
+    span_input: str = ""
+
+
+class ConsolidateRequest(BaseModel):
+    typology: str
+    bundle: list[BundleItem]
+    approved_entries: list[str] = []
+
+
+class ConsolidateResponse(BaseModel):
+    lesson: str | None = None
+    supporting_alert_ids: list[str] = []
+    confidence: str = "low"
+
+
+# output_schema for the consolidation agent
+class ConsolidationOutput(BaseModel):
+    lesson: str | None = None
+    supporting_alert_ids: list[str] = []
+    confidence: Literal["high", "medium", "low"] = "low"

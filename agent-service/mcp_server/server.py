@@ -15,12 +15,16 @@ def check_recent_accuracy(typology: str) -> dict:
 
     Returns accuracy (tp+tn / all evaluated), fn_rate, deferral_rate, a breakdown of
     eval_outcome counts (true_positive, true_negative, false_positive, false_negative,
-    deferred), reasoning-quality annotation counts, and the 5 most recent decisions.
+    deferred), reasoning-quality annotation counts, recent decisions, and recent_feedback
+    containing human analyst overrides and reasoning quality.
 
     A high fn_rate means the agent has been missing genuine laundering cases on this
     typology. If fn_rate > 0.15, lower your confidence and prefer escalate or
-    route_to_analyst over auto_clear. If sample_size is 0 or eval_counts is absent,
-    no ground-truth data exists yet — proceed normally.
+    route_to_analyst over auto_clear.
+
+    If recent_feedback is provided, pay close attention to 'analyst_rationale' and 'reasoning_quality'.
+    If past decisions had weak reasoning or human overrides, incorporate the analyst's rationale into
+    your current decision logic to avoid repeating the same mistakes.
     """
     logger.info("Tool called: check_recent_accuracy [typology=%s]", typology)
     result = recent_decisions_for_typology(typology)

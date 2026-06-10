@@ -1,7 +1,7 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from ..log import logger
-from .api_client import get_decision_spans, query_spans_by_input_content, query_spans_by_custom_query
+from .api_client import get_decision_spans, query_spans_by_input_content, query_spans_by_custom_query, get_decision_spans_by_typology
 from ..utils.alert import parse_alert_id, parse_amount
 from ..utils.span import parse_output
 from .const import LLM_SPAN_KIND
@@ -44,6 +44,7 @@ def recent_decisions_for_typology(typology: str, limit: int = 30) -> dict:
     }
     reasoning_quality_counts: Counter = Counter()
     matched_decisions = []
+    recent_feedback = []
 
     for span in decision_spans:
         if not _matches_typology(span, typology):
@@ -59,14 +60,28 @@ def recent_decisions_for_typology(typology: str, limit: int = 30) -> dict:
         if reasoning_quality:
             reasoning_quality_counts[reasoning_quality] += 1
 
+        disposition_rationale = span.get("annotations.disposition_rationale")
+        decided_at = str(span.get("start_time", ""))
+
         matched_decisions.append({
             "alert_id": parse_alert_id(str(span.get("attributes.input.value", ""))),
             "outcome": decision["outcome"],
             "eval_outcome": eval_outcome,
-            "decided_at": str(span.get("start_time", "")),
+            "decided_at": decided_at,
         })
 
+        if disposition_rationale or reasoning_quality in ("weak", "insufficient_evidence"):
+            recent_feedback.append({
+                "alert_id": parse_alert_id(str(span.get("attributes.input.value", ""))),
+                "outcome": decision["outcome"],
+                "eval_outcome": eval_outcome,
+                "reasoning_quality": reasoning_quality,
+                "analyst_rationale": disposition_rationale,
+                "decided_at": decided_at,
+            })
+
     matched_decisions.sort(key=lambda d: d["decided_at"], reverse=True)
+    recent_feedback.sort(key=lambda d: d["decided_at"], reverse=True)
 
     tp = eval_tally["true_positive"]
     tn = eval_tally["true_negative"]
@@ -81,6 +96,11 @@ def recent_decisions_for_typology(typology: str, limit: int = 30) -> dict:
 
     logger.info("result: sample=%d accuracy=%s fn_rate=%s [typology=%s]",
                 len(matched_decisions), accuracy, fn_rate, typology)
+    
+    # Strip decided_at from the final payload to save tokens
+    for d in recent_feedback:
+        d.pop("decided_at", None)
+
     return {
         "typology": typology,
         "sample_size": len(matched_decisions),
@@ -90,6 +110,7 @@ def recent_decisions_for_typology(typology: str, limit: int = 30) -> dict:
         "eval_counts": {k: v for k, v in eval_tally.items() if v > 0},
         "quality_counts": dict(reasoning_quality_counts),
         "recent_decisions": matched_decisions[:5],
+        "recent_feedback": recent_feedback[:5],
     }
 
 
@@ -147,7 +168,7 @@ def decisions_for_customer(customer_id: str, days: int = 30) -> dict:
 def recent_calibration_stats(typology: str) -> dict:
     logger.info("recent_calibration_stats [typology=%s]", typology)
     try:
-        decision_spans = get_decision_spans()
+        decision_spans = get_decision_spans_by_typology(typology)
         logger.info("fetched %d decision spans", len(decision_spans))
     except Exception as exc:
         logger.error("Phoenix unavailable: %s", exc)
@@ -208,7 +229,7 @@ def recent_calibration_stats(typology: str) -> dict:
 def current_drift_signal(typology: str) -> dict:
     logger.info("current_drift_signal [typology=%s]", typology)
     try:
-        decision_spans = get_decision_spans()
+        decision_spans = get_decision_spans_by_typology(typology)
         logger.info("fetched %d decision spans", len(decision_spans))
     except Exception as exc:
         logger.error("Phoenix unavailable: %s", exc)

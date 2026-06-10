@@ -4,6 +4,7 @@ import os
 import uuid
 
 import httpx
+from db import get_db
 from log import logger
 from models.decision import AgentDecision
 from utils.parse import get_llm_answer
@@ -36,6 +37,21 @@ async def startup() -> None:
 
 async def shutdown() -> None:
     pass
+
+
+def fetch_lessons(typology: str) -> str:
+    # Read learned rules for typology from Firestore, stored by Phoenix cronjob.
+    try:
+        doc = get_db().collection("lessons").document(typology).get()
+        if not doc.exists:
+            return ""
+        rules = doc.to_dict().get("rules") or []
+        return "\n".join(f"- {r}" for r in rules)
+    except Exception:
+        logger.exception(
+            "Failed to fetch lessons [typology=%s]; proceeding with empty prompt_change", typology
+        )
+        return ""
 
 
 def extract_span_ids(events: list) -> dict:
@@ -92,7 +108,13 @@ def _call_remote_agent(message: str):
 
 
 async def decide_alert(alert: dict) -> dict:
-    message = f"Triage this AML alert:\n\n{json.dumps(redact_alert_for_agent(alert), indent=2, default=str)}"
+    typology = alert.get("typology", "")
+    lessons = fetch_lessons(typology) if typology else ""
+
+    redacted = redact_alert_for_agent(alert)
+    redacted["lessons"] = lessons  # "" means no active lessons for this typology
+
+    message = f"Triage this AML alert:\n\n{json.dumps(redacted, indent=2, default=str)}"
 
     if is_dev_mode():
         text, session_id, events, span_ids = await run_agent(message)

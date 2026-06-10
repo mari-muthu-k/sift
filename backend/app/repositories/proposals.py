@@ -20,6 +20,12 @@ def get_proposal(proposal_id: str) -> FixProposal | None:
     return FixProposal.model_validate(doc.to_dict())
 
 
+def get_proposal_by_typology(typology: str) -> FixProposal | None:
+    doc = get_db().collection("proposals").where("typology", "==", typology).get()
+    if not doc.exists:
+        return None
+    return FixProposal.model_validate(doc.to_dict())
+
 def list_proposals() -> list[FixProposal]:
     docs = get_db().collection("proposals").stream()
     proposals = [FixProposal.model_validate(d.to_dict()) for d in docs]
