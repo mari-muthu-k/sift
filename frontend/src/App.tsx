@@ -4,6 +4,7 @@ import Queue from './pages/Queue';
 import Decision from './pages/Decision';
 import Analyst from './pages/Analyst';
 import Healing from './pages/Healing';
+import Dashboard from './pages/Dashboard';
 import {
   IconSpeakerOn,
   IconSpeakerOff,
@@ -13,12 +14,14 @@ import {
   IconHealing,
   IconPanelLeft,
   IconPanelRight,
+  IconDashboard,
 } from './components/icons';
 import { isMuted, toggleMute } from './utils/sounds';
 import logoSVG from "./assets/logo.svg";
 
 
 const NAV_ITEMS = [
+  { label: 'dashboard', to: '/dashboard', end: false, Icon: IconDashboard },
   { label: 'queue', to: '/', end: true, Icon: IconQueue },
   { label: 'decision', to: '/decision', end: false, Icon: IconDecision },
   { label: 'analyst', to: '/analyst', end: false, Icon: IconAnalyst },
@@ -171,6 +174,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Layout />}>
         <Route index element={<Queue />} />
+        <Route path="dashboard" element={<Dashboard />} />
         <Route path="decision" element={<Decision />} />
         <Route path="decision/:alertId" element={<Decision />} />
         <Route path="analyst" element={<Analyst />} />
