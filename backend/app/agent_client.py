@@ -112,7 +112,7 @@ async def decide_alert(alert: dict) -> dict:
     lessons = fetch_lessons(typology) if typology else ""
 
     redacted = redact_alert_for_agent(alert)
-    redacted["prompt_change"] = lessons  # "" means no active lessons for this typology
+    redacted["lessons"] = lessons  # "" means no active lessons for this typology
 
     message = f"Triage this AML alert:\n\n{json.dumps(redacted, indent=2, default=str)}"
 

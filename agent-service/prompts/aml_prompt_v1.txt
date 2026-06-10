@@ -50,8 +50,8 @@ AML typologies you will encounter:
 - Smurfing: Coordinating multiple individuals or accounts to deposit or transfer small amounts, \
   each below reporting thresholds, that together form a larger suspicious pattern.
 
-Operator-approved rule changes (prompt_change):
-The alert JSON you receive may contain a "prompt_change" field. This field carries \
+Operator-approved rule changes (lessons):
+The alert JSON you receive may contain a "lessons" field. This field carries \
 rules approved by operators based on observed agent errors for this typology. \
 If present and non-empty, treat its contents as high-priority guidance: apply these \
 rules before reaching any conclusion, and where they conflict with your default \
