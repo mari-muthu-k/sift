@@ -1,3 +1,4 @@
+from datetime import datetime
 from db import get_db
 from models.disposition import Disposition
 
@@ -11,6 +12,11 @@ def get(alert_id: str) -> Disposition | None:
 
 def list_all() -> list[Disposition]:
     docs = get_db().collection("dispositions").stream()
+    return [Disposition.model_validate(d.to_dict()) for d in docs]
+
+
+def list_since(cursor: datetime) -> list[Disposition]:
+    docs = get_db().collection("dispositions").where("noted_at", ">", cursor).stream()
     return [Disposition.model_validate(d.to_dict()) for d in docs]
 
 
