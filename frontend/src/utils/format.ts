@@ -8,6 +8,13 @@ export function fmtCurrency(n: number): string {
   return USD_FMT.format(n);
 }
 
+export function fmtCurrencyShorthand(n: number): string {
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(1).replace(/\.0$/, '')}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K`;
+  return `$${n.toFixed(0)}`;
+}
+
 export function fmtPct(n: number, decimals = 0): string {
   return `${(n * 100).toFixed(decimals)}%`;
 }
