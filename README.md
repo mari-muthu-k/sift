@@ -1,6 +1,6 @@
 # Sift — AML Alert Triage System
 
-AI-powered anti-money-laundering alert triage. A React frontend talks to a FastAPI backend which delegates triage decisions to an ADK agent running on Vertex AI Agent Engine, with Phoenix/OTEL tracing via Arize. A standalone judge service evaluates every decision against BigQuery ground truth and writes LLM annotations back to Phoenix.
+AI-powered anti-money-laundering alert triage. A React frontend talks to a FastAPI backend which delegates triage decisions to an ADK agent running on Vertex AI Agent Engine, with Phoenix/OTEL tracing via Arize. A standalone judge service evaluates every decision against BigQuery ground truth and writes LLM annotations back to Phoenix. A self-healing loop runs in the background: it periodically reviews analyst dispositions, calls the judge service to synthesize lessons, and proposes rule changes that admins can approve to improve future decisions without redeploying.
 
 ```
 Browser → Frontend (Cloud Run)
@@ -12,8 +12,18 @@ Browser → Frontend (Cloud Run)
                                │               └─ Backend API  → dispositions
                                │    └─ Phoenix OTEL tracing → Arize
                                └─ Judge Service (Cloud Run) → BigQuery (eval_ground_truth)
-                                    └─ ADK agent (gemini-2.5-flash)
-                                    └─ Phoenix ← LLM annotations (eval_outcome, reasoning_quality)
+                                    ├─ POST /judge  → ADK agent (gemini-2.5-flash)
+                                    │               └─ Phoenix ← LLM annotations
+                                    └─ POST /consolidate → ADK agent (gemini-2.5-pro)
+                                                         └─ lesson proposal → Firestore
+
+Self-healing loop (background, every N minutes):
+  Backend consolidation scheduler
+    → dispositions since last cursor (Firestore)
+    → Phoenix span fetch per decision (Arize)
+    → group by typology → POST /consolidate (Judge Service)
+    → write lesson_proposals → admin review (Healing page)
+    → approve → lessons/{typology} → agent injection on next triage call
 ```
 
 Built for the [Google Cloud Rapid Agent Hackathon](https://rapid-agent.devpost.com/) — Arize track. Deadline: **June 11, 2026**.
@@ -25,10 +35,43 @@ Built for the [Google Cloud Rapid Agent Hackathon](https://rapid-agent.devpost.c
 | Service | Runtime | Description |
 |---|---|---|
 | `frontend` | Cloud Run | React + nginx; fetches `/config.json` at boot for the backend URL |
-| `backend` | Cloud Run | FastAPI; reads/writes Firestore; calls Agent Engine via Vertex AI SDK |
+| `backend` | Cloud Run | FastAPI; reads/writes Firestore; calls Agent Engine via Vertex AI SDK; runs the consolidation scheduler loop |
 | `agent-service` | Vertex AI Agent Engine | ADK agent with AML tools; fetches Phoenix secrets from Secret Manager at startup |
 | `mcp_server` | in-process with agent | FastMCP server; exposes 4 tools the agent calls to check accuracy, calibration, customer history, and drift against Phoenix trace data |
-| `judge-service` | Cloud Run | ADK agent that evaluates every triage decision against BigQuery ground truth and writes `eval_outcome` + `reasoning_quality` annotations to Phoenix — see [judge-service/README.md](judge-service/README.md) |
+| `judge-service` | Cloud Run | Two endpoints: `POST /judge` evaluates triage decisions against BigQuery ground truth; `POST /consolidate` synthesizes lessons from batched analyst disagreements — see [judge-service/README.md](judge-service/README.md) |
+
+---
+
+## Self-Healing Loop
+
+The self-healing system closes the feedback loop between analyst overrides and the agent's future behavior, without redeploying.
+
+### How it works
+
+1. **Consolidation scheduler** — runs inside the backend process every `CONSOLIDATION_INTERVAL_MINUTES` (default 30). On each tick it:
+   - Reads dispositions written since the last watermark cursor from Firestore.
+   - Fetches the corresponding Phoenix span for each decision (for the raw LLM input context).
+   - Groups the enriched items by typology.
+   - For each typology with no open proposal, calls `POST /consolidate` on the judge service with the full bundle.
+   - If the judge returns a lesson, writes a `lesson_proposals` document with `status: proposed`.
+
+2. **Admin review** — the Healing page (`/healing`) shows:
+   - A typology summary table (approved lessons, open proposal indicator, feedback count, accuracy lift).
+   - Open proposals for a selected typology, each with Approve / Reject actions.
+   - The approved lessons timeline for that typology.
+
+3. **Approving** — each approval runs atomically in a Firestore transaction:
+   - Appends a versioned entry to `lessons/{typology}.entries`.
+   - Writes a flat `rules` list to `lessons/{typology}.rules` — this is what the agent reads at triage time.
+   - Flips the proposal to `status: approved`.
+
+4. **Injection** — `agent_client.fetch_lessons(typology)` reads `lessons/{typology}.rules` before every triage call and embeds the strings into the alert payload under the `lessons` field. The agent prompt treats this as high-priority operator guidance.
+
+### Concurrency safety
+
+A run lock (`healing_state/consolidation` — `running` + `lock_ts`) prevents concurrent runs. Stale locks (older than `CONSOLIDATION_LOCK_STALE_SECONDS`, default 300 s) are taken over automatically.
+
+The approve endpoint uses a Firestore transaction to prevent two admins from double-approving the same proposal. A 409 response means the proposal was already resolved — the UI silently refetches rather than showing an error.
 
 ---
 
@@ -105,6 +148,17 @@ python migrate.py
 ```
 
 The script is idempotent — safe to run again; it skips any document that already exists and prints a created/skipped summary per collection.
+
+### Firestore Collections
+
+| Collection | Key | Description |
+|---|---|---|
+| `alerts` | `alert_id` | Incoming AML alerts |
+| `decisions` | `alert_id` | Agent triage outcomes with span IDs |
+| `dispositions` | `alert_id` | Analyst overrides with rationale |
+| `lessons` | `typology` | Approved lessons per typology — `entries[]` (structured, for UI) and `rules[]` (flat strings, injected into the agent at triage time) |
+| `lesson_proposals` | UUID | Proposed lessons pending admin review — `status`: `proposed` → `approved` or `rejected` |
+| `healing_state` | `consolidation` | Consolidation run lock: `running` (true/false), `lock_ts` (timestamp), `cursor` (watermark timestamp) |
 
 ### Production
 
@@ -262,6 +316,10 @@ Builds Docker images, pushes to Artifact Registry, then triggers Cloud Build (`g
 | `GOOGLE_CLOUD_LOCATION` | `--set-env-vars` | GCP region |
 | `AGENT_ENGINE_RESOURCE_NAME` | `--set-secrets` | Vertex AI reasoning engine resource name |
 | `FRONTEND_ORIGIN` | `--update-env-vars` | Set after frontend deploys (CORS) |
+| `JUDGE_SERVICE_URL` | `--set-env-vars` | Base URL of the judge service — required for consolidation |
+| `CONSOLIDATION_INTERVAL_MINUTES` | `--set-env-vars` | How often the consolidation scheduler runs (default: `30`) |
+| `CONSOLIDATION_FIRST_RUN_WINDOW_HOURS` | `--set-env-vars` | How far back the first run looks for dispositions (default: `24`) |
+| `CONSOLIDATION_LOCK_STALE_SECONDS` | `--set-env-vars` | Seconds before a held run lock is considered stale (default: `300`) |
 
 ### Agent Engine — set manually in GCP Console or via `deploy_to_agent_engine.py`
 
@@ -346,22 +404,28 @@ sift/
 │   └── Dockerfile
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                     # FastAPI app with lifespan startup/shutdown
-│   │   ├── agent_client.py             # Vertex AI Agent Engine client (stream_query)
+│   │   ├── main.py                     # FastAPI app; starts consolidation scheduler in lifespan
+│   │   ├── agent_client.py             # Vertex AI Agent Engine client; injects lessons into alert payload
 │   │   ├── db.py                       # Cached Firestore client; emulator-aware via ADC
-│   │   ├── models/                     # Pydantic model per collection
+│   │   ├── models/
 │   │   │   ├── alert.py
 │   │   │   ├── decision.py
 │   │   │   ├── disposition.py
 │   │   │   ├── drift_signal.py
+│   │   │   ├── healing.py              # ApproveBody, RejectBody request models
+│   │   │   ├── lesson.py               # LessonResult (judge /consolidate response)
 │   │   │   └── proposal.py
-│   │   ├── repositories/               # Firestore get / list / upsert per collection
+│   │   ├── repositories/               # One module per Firestore collection; no business logic
 │   │   │   ├── alerts.py
 │   │   │   ├── decisions.py
 │   │   │   ├── dispositions.py
+│   │   │   ├── healing_state.py        # acquire_lock / release_lock for the consolidation run lock
+│   │   │   ├── lesson_proposals.py     # CRUD for lesson_proposals collection
+│   │   │   ├── lessons.py              # CRUD for lessons collection + approve_proposal transaction
 │   │   │   └── proposals.py
 │   │   ├── routes/                     # alerts, decisions, dispositions, healing, health
 │   │   ├── services/
+│   │   │   ├── consolidation.py        # Consolidation scheduler: enrichment, judge call, dedup, proposal write
 │   │   │   └── decisions.py
 │   │   └── utils/                      # mcp, parse, pii, exceptions, file, mode
 │   ├── requirements.txt
@@ -369,9 +433,11 @@ sift/
 ├── judge-service/
 │   ├── app/
 │   │   ├── agent.py                    # ADK agent + lookup_ground_truth FunctionTool
-│   │   ├── main.py                     # FastAPI app — POST /judge endpoint
+│   │   ├── consolidation_agent.py      # ADK agent for POST /consolidate — lesson synthesis
+│   │   ├── main.py                     # FastAPI app — POST /judge and POST /consolidate
 │   │   ├── bq/                         # BigQuery 3-tier lookup against eval_ground_truth
-│   │   ├── models/                     # AlertInput, DecisionInput, JudgeRequest/Response, FormatterOutput
+│   │   ├── models/                     # AlertInput, DecisionInput, JudgeRequest/Response,
+│   │   │                               # ConsolidateRequest/Response, ConsolidationOutput
 │   │   └── utils/eval.py               # expected_outcome() + eval_outcome() — deterministic, no LLM
 │   ├── requirements.txt
 │   ├── Dockerfile
@@ -386,8 +452,12 @@ sift/
 ├── frontend/
 │   ├── src/
 │   │   ├── pages/                      # Queue, Decision, Analyst, Healing
+│   │   │   └── Healing.tsx             # Typology table, open proposals, approved lessons timeline
 │   │   ├── components/                 # AlertCard, ProposalCard, McpQueryCard, etc.
-│   │   ├── api/                        # base.ts, main.ts
+│   │   ├── interfaces/types.ts         # Shared types incl. TypologySummary, LessonProposal, LessonEntry
+│   │   ├── api/
+│   │   │   ├── base.ts                 # req() helper; exports ApiError (carries HTTP status for 409 handling)
+│   │   │   └── main.ts                 # All API calls incl. healing endpoints
 │   │   └── main.tsx                    # Fetches /config.json before rendering
 │   ├── nginx.conf
 │   └── Dockerfile                      # Writes /config.json from $BACKEND_URL at startup
