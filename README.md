@@ -306,6 +306,14 @@ To ensure highly reliable OpenTelemetry tracing and LLM evaluations, Sift dynami
 *   **Backend Extraction & Persistence**: The FastAPI backend client (`backend/app/agent_client.py`) parses the `/run` event stream returned by the agent server. It extracts `parent_span_id` and `call_llm_span_id` from the `stateDelta` / `state_delta` field of the event objects, which are then stored in the Firestore `Decision` model.
 *   **Direct Span Annotation**: When the backend invokes the `judge-service` or records analyst overrides, it passes the captured `call_llm_span_id` along. The `phoenix_client` (`backend/app/phoenix_client/__init__.py`) directly annotates the target span ID (`annotate_span_id`) instead of running expensive and rate-limited Phoenix query-based span resolution.
 
+### Logged Annotations
+
+The following annotations are recorded against the LLM span in Phoenix:
+
+*   **`disposition_rationale`** (Freeform): The free-text override reasoning, which is synthesized into adaptive-block prompt proposals.
+*   **`eval_outcome`** (Categorical: `true_positive`, `true_negative`, `false_positive`, `false_negative`, `deferred`): Evaluates the output of the LLM against expected outcomes or ground truth.
+*   **`reasoning_quality`** (Categorical: `strong`, `weak`, `insufficient_evidence`): The quality of the agent's reasoning supporting its outcome and confidence.
+
 ---
 
 ## Project Structure
