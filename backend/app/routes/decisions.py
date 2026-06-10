@@ -73,7 +73,7 @@ async def _bg_judge(alert: Alert, decision: Decision) -> None:
         return
     rationale = verdict.get("rationale", "")
     loop = asyncio.get_event_loop()
-    loop.run_in_executor(None, bg_judge_eval_outcome, decision.decision_id, verdict["eval_outcome"], rationale, decision.call_llm_span_id)
+    loop.run_in_executor(None, bg_judge_eval_outcome, decision.decision_id, verdict["eval_outcome"], decision.call_llm_span_id)
     loop.run_in_executor(None, bg_judge_reasoning_quality, decision.decision_id, verdict["reasoning_quality"], rationale, decision.call_llm_span_id)
 
 

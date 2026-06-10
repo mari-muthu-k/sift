@@ -79,6 +79,21 @@ def annotate(
         return
     annotate_span_id(c, resolved, name, label=label, explanation=explanation, annotator_kind=annotator_kind)
 
+def fetch_span(span_id: str) -> dict | None:
+    client = client()
+    if client is None:
+        return None
+    try:
+        query = SpanQuery().where(f"context.span_id == '{span_id}'")
+        df = client.spans.get_spans_dataframe(project_identifier=PHOENIX_PROJECT, query=query)
+        if df is None or df.empty:
+            return None
+        row = df.astype(str).iloc[0].to_dict()
+        return {k: (None if v in ("nan", "<NA>", "None", "") else v) for k, v in row.items()}
+    except Exception:
+        logger.exception("consolidation: span fetch failed [span_id=%s]", span_id)
+        return None
+
 
 # --- sync, safe to pass directly to BackgroundTasks ---
 
@@ -115,9 +130,9 @@ async def annotate_reasoning_quality(decision_id: str, quality: str, span_id: st
 
 # --- judge verdict annotations (annotator_kind=LLM, called from background tasks) ---
 
-def bg_judge_eval_outcome(decision_id: str, label: str, explanation: str, span_id: str | None = None) -> None:
+def bg_judge_eval_outcome(decision_id: str, label: str, span_id: str | None = None) -> None:
     try:
-        annotate(decision_id, "eval_outcome", label=label, explanation=explanation, annotator_kind="LLM", span_id=span_id)
+        annotate(decision_id, "eval_outcome", label=label, annotator_kind="LLM", span_id=span_id)
     except Exception as exc:
         logger.error("judge eval_outcome annotation failed: %s", exc)
 
