@@ -10,7 +10,7 @@ from opentelemetry import trace
 from instrumentation import setup_agent_tracing
 from log import logger
 from models import AgentDecision
-from prompts import ADAPTIVE_PROMPT_BLOCK, SYSTEM_PROMPT
+from prompts import SYSTEM_PROMPT
 from tools import get_tools
 
 setup_agent_tracing()
@@ -54,7 +54,7 @@ try:
     root_agent = Agent(
         model="gemini-2.5-flash",
         name="sift_aml_triage",
-        instruction=SYSTEM_PROMPT + "\n\n" + ADAPTIVE_PROMPT_BLOCK,
+        instruction=SYSTEM_PROMPT,
         tools=[*get_tools(),
                McpToolset(
                  connection_params=StdioConnectionParams(

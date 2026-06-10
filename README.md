@@ -82,7 +82,6 @@ cd frontend && npm install && npm run dev
 | `PHOENIX_COLLECTOR_ENDPOINT` | Phoenix OTEL collector endpoint |
 | `PHOENIX_PROJECT_NAME` | Phoenix project name |
 | `PROMPT_FILE_PATH` | Path to main AML prompt file |
-| `ADAPTIVE_PROMPT_FILE_PATH` | Path to adaptive prompt file |
 | `FIRESTORE_EMULATOR_HOST` | Set to `localhost:8085` when running against the local emulator |
 
 ### Additional Environment Files
@@ -310,7 +309,7 @@ To ensure highly reliable OpenTelemetry tracing and LLM evaluations, Sift dynami
 
 The following annotations are recorded against the LLM span in Phoenix:
 
-*   **`disposition_rationale`** (Freeform): The free-text override reasoning, which is synthesized into adaptive-block prompt proposals.
+*   **`disposition_rationale`** (Freeform): The free-text override reasoning, which is dynamically fetched by the agent via MCP tools to learn from past mistakes.
 *   **`eval_outcome`** (Categorical: `true_positive`, `true_negative`, `false_positive`, `false_negative`, `deferred`): Evaluates the output of the LLM against expected outcomes or ground truth.
 *   **`reasoning_quality`** (Categorical: `strong`, `weak`, `insufficient_evidence`): The quality of the agent's reasoning supporting its outcome and confidence.
 
