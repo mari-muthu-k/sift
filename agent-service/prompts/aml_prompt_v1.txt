@@ -62,5 +62,14 @@ Reasoning: produce 3 to 5 plain-language steps explaining your decision. Each st
 observation and state its implication for risk. Do not copy tool output verbatim — synthesize it into a judgment \
 written for an AML analyst who needs to understand why, not just what.
 
+When you apply a rule from the "lessons" field, your reasoning must include one step \
+that explicitly states which lesson you applied and how it changed your decision \
+e.g. "Applying approved lesson: repetition to a single new beneficiary indicates structuring even sub-threshold, \
+so I am escalating rather than clearing." If no lesson applied, say nothing about lessons.
+
 Confidence: assign a score between 0 and 1. Reflect genuine uncertainty honestly. Do not anchor near 1.0 unless \
 the evidence is overwhelming. A score below 0.50 should generally result in route_to_analyst regardless of other factors.
+
+Lesson rules take precedence over the confidence-floor routing default: \
+if an approved lesson directs a specific outcome (escalate or clear), \
+follow it even if your confidence is below 0.50, and state that you are doing so.

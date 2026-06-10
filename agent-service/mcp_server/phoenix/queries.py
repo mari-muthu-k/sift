@@ -1,7 +1,7 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from ..log import logger
-from .api_client import get_decision_spans, query_spans_by_input_content, query_spans_by_custom_query
+from .api_client import get_decision_spans, query_spans_by_input_content, query_spans_by_custom_query, get_decision_spans_by_typology
 from ..utils.alert import parse_alert_id, parse_amount
 from ..utils.span import parse_output
 from .const import LLM_SPAN_KIND
@@ -168,7 +168,7 @@ def decisions_for_customer(customer_id: str, days: int = 30) -> dict:
 def recent_calibration_stats(typology: str) -> dict:
     logger.info("recent_calibration_stats [typology=%s]", typology)
     try:
-        decision_spans = get_decision_spans()
+        decision_spans = get_decision_spans_by_typology(typology)
         logger.info("fetched %d decision spans", len(decision_spans))
     except Exception as exc:
         logger.error("Phoenix unavailable: %s", exc)
@@ -229,7 +229,7 @@ def recent_calibration_stats(typology: str) -> dict:
 def current_drift_signal(typology: str) -> dict:
     logger.info("current_drift_signal [typology=%s]", typology)
     try:
-        decision_spans = get_decision_spans()
+        decision_spans = get_decision_spans_by_typology(typology)
         logger.info("fetched %d decision spans", len(decision_spans))
     except Exception as exc:
         logger.error("Phoenix unavailable: %s", exc)

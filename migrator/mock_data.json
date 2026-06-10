@@ -1,5 +1,60 @@
 {
   "alerts": [
+      {
+    "id": "al_DM01",
+    "customer_id": "NMBWQT",
+    "amount": 8450.00,
+    "counterparty": "Account 4F9920B11",
+    "counterparty_country": "United States",
+    "typology": "structuring",
+    "raised_at": "2026-06-08T09:14:00Z",
+    "customer_baseline_avg": 5210.00,
+    "status": "pending"
+  },
+  {
+    "id": "al_DM02",
+    "customer_id": "NMBWQT",
+    "amount": 8615.00,
+    "counterparty": "Account 4F9920B11",
+    "counterparty_country": "United States",
+    "typology": "structuring",
+    "raised_at": "2026-06-09T16:02:00Z",
+    "customer_baseline_avg": 5210.00,
+    "status": "pending"
+  },
+  {
+    "id": "al_DM03",
+    "customer_id": "KLPRZ9",
+    "amount": 8290.00,
+    "counterparty": "Account A77C3D012",
+    "counterparty_country": "United States",
+    "typology": "structuring",
+    "raised_at": "2026-06-11T08:40:00Z",
+    "customer_baseline_avg": 4880.00,
+    "status": "pending"
+  },
+  {
+    "id": "al_DM04",
+    "customer_id": "KLPRZ9",
+    "amount": 8540.00,
+    "counterparty": "Account A77C3D012",
+    "counterparty_country": "United States",
+    "typology": "structuring",
+    "raised_at": "2026-06-11T08:41:00Z",
+    "customer_baseline_avg": 4880.00,
+    "status": "pending"
+  },
+  {
+    "id": "al_DM05",
+    "customer_id": "KLPRZ9",
+    "amount": 8400.00,
+    "counterparty": "Account 8010CA7E0",
+    "counterparty_country": "United States",
+    "typology": "structuring",
+    "raised_at": "2026-06-11T08:42:00Z",
+    "customer_baseline_avg": 8900.00,
+    "status": "pending"
+  },
     {
       "id": "al_DCWP",
       "customer_id": "ANHZFM",

@@ -33,13 +33,6 @@ def get_agent_spans() -> DataFrame:
     return df
 
 
-# --- SpanQuery-based dynamic queries ---
-# Filter DSL rules (verified against live API):
-#   equality:    field == 'value'
-#   membership:  field in ['a', 'b']
-#   substring:   'text' in field   (LIKE / contains NOT supported)
-#   time window: use start_time / end_time params, NOT in where()
-
 def query_spans_by_kind(kind: str) -> list[dict]:
     """Return spans matching a specific span_kind (e.g. 'LLM', 'CHAIN', 'TOOL')."""
     logger.info("query_spans_by_kind [kind=%s project=%s]", kind, PHOENIX_PROJECT)
@@ -128,4 +121,15 @@ def get_decision_spans() -> list[dict]:
     df = get_client().spans.get_spans_dataframe(project_identifier=PHOENIX_PROJECT, query=query)
     spans = df_to_records(df)
     logger.info("get_decision_spans returned %d spans", len(spans))
+    return spans
+
+def get_decision_spans_by_typology(typology: str) -> list[dict]:
+    """Return all final-decision LLM spans for the given typology — the call_llm span that emits outcome + confidence."""
+    logger.info("get_decision_spans_by_typology [project=%s]", PHOENIX_PROJECT)
+    query = SpanQuery().where(
+        "span_kind == 'llm' and '"+typology+"' in input.value and 'confidence' in output.value and 'outcome' in output.value"
+    )
+    df = get_client().spans.get_spans_dataframe(project_identifier=PHOENIX_PROJECT, query=query)
+    spans = df_to_records(df)
+    logger.info("get_decision_spans_by_typology returned %d spans", len(spans))
     return spans
