@@ -147,7 +147,7 @@ cd gcp
 bash setup_cloudbuild_sa.sh
 ```
 
-Creates `cloudbuild-sa` with all required roles, creates the Artifact Registry repo `sift`, and grants the Vertex AI Reasoning Engine service agent access to Phoenix secrets.
+Creates `cloudbuild-sa` with all required roles, creates the Artifact Registry repo `sift`, grants the Vertex AI Reasoning Engine service agent access to Phoenix secrets, and automatically configures BigQuery read/job access for `sift-backend-sa`.
 
 ### 3. Create runtime service accounts
 
@@ -176,10 +176,10 @@ gcloud projects add-iam-policy-binding $PROJECT_ID \
 gcloud secrets add-iam-policy-binding agent-engine-resource-name \
   --member="serviceAccount:sift-backend-sa@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/secretmanager.secretAccessor" --project=$PROJECT_ID
-
-# Note: the run.invoker binding for the judge Cloud Run service is applied
-# automatically by cloudbuild.yaml on every deploy — no manual step needed.
 ```
+
+> [!TIP]
+> The BigQuery roles (`roles/bigquery.dataViewer` and `roles/bigquery.jobUser`) are automatically configured by `setup_cloudbuild_sa.sh`. Additionally, the `run.invoker` binding for the judge Cloud Run service is applied automatically by `cloudbuild.yaml` on every deploy.
 
 ### 4. Store Phoenix secrets in Secret Manager
 
@@ -252,9 +252,41 @@ Builds Docker images, pushes to Artifact Registry, then triggers Cloud Build (`g
 |---|---|
 | `GOOGLE_CLOUD_PROJECT` | GCP project ID (used to fetch secrets from Secret Manager) |
 | `GOOGLE_CLOUD_LOCATION` | GCP region |
-| `PHOENIX_PROJECT_NAME` | Phoenix project name (default: `Sift`) |
+| `PHOENIX_PROJECT_NAME` | Phoenix project name (default: `Sift-Prod`) |
 | `PHOENIX_API_KEY` | Fetched from Secret Manager at runtime |
 | `PHOENIX_COLLECTOR_ENDPOINT` | Fetched from Secret Manager at runtime |
+
+---
+
+## Phoenix Tracing & Span ID Capturing
+
+To ensure highly reliable OpenTelemetry tracing and LLM evaluations, Sift dynamically captures and propagates active trace span IDs from the Vertex AI Agent Engine execution flow back to the database and Arize Phoenix:
+
+```
+[Agent Engine (Vertex AI)]
+       │
+       ├── (Callback) after_model_callback -> captures active span & parent span context
+       │                                       from OpenTelemetry SDK
+       ▼
+ [State Delta] (call_llm_span_id, parent_span_id)
+       │
+       ├── returned via run event stream
+       ▼
+[Backend Client (FastAPI)]
+       │
+       ├── extracts span IDs from event delta
+       ├── persists parent_span_id & call_llm_span_id to Firestore (Decision)
+       ▼
+[Phoenix Annotation Flow]
+       │
+       └── directly targets call_llm_span_id/parent_span_id (bypasses resolve lookup)
+```
+
+### Key Components
+
+*   **Callback-Driven Capturing (Agent-side)**: An `after_model_callback` hooks into `root_agent` execution in `agent-service/agent/agent.py`. It retrieves the current active recording span from `opentelemetry.trace`. It extracts the `call_llm_span_id` (the current LLM generation span) and the `parent_span_id`, formats them as 16-character hex strings, and commits them to the agent's `session_state` delta.
+*   **Backend Extraction & Persistence**: The FastAPI backend client (`backend/app/agent_client.py`) parses the `/run` event stream returned by the agent server. It extracts `parent_span_id` and `call_llm_span_id` from the `stateDelta` / `state_delta` field of the event objects, which are then stored in the Firestore `Decision` model.
+*   **Direct Span Annotation**: When the backend invokes the `judge-service` or records analyst overrides, it passes the captured `call_llm_span_id` along. The `phoenix_client` (`backend/app/phoenix_client/__init__.py`) directly annotates the target span ID (`annotate_span_id`) instead of running expensive and rate-limited Phoenix query-based span resolution.
 
 ---
 
