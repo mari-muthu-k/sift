@@ -13,7 +13,7 @@ from .models import FormatterOutput
 
 logger = logging.getLogger(__name__)
 
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-2.5-pro"
 _GT_KEY = "gt_result"
 _OUTPUT_KEY = "judge_result"
 

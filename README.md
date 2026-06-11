@@ -32,6 +32,10 @@ Built for the [Google Cloud Rapid Agent Hackathon](https://rapid-agent.devpost.c
 
 ## Architecture
 
+![Architecture Diagram](<diagrams/arch-diagram.png>)
+
+![Deployment Flow Diagram](<diagrams/deployment-diagram.png>)
+
 | Service | Runtime | Description |
 |---|---|---|
 | `frontend` | Cloud Run | React + nginx; fetches `/config.json` at boot for the backend URL |
