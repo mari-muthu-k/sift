@@ -74,7 +74,7 @@ async def run(req: ConsolidateRequest) -> ConsolidationOutput:
         agent=agent, app_name="consolidation_judge", session_service=session_service
     )
     session = await session_service.create_session(
-        app_name="lesson_consolidation_judge", user_id="svc"
+        app_name="consolidation_judge", user_id="svc"
     )
 
     try:

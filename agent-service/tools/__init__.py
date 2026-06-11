@@ -1,10 +1,7 @@
-import hashlib
-
 _SANCTIONS_KEYWORDS = {"shell", "holdings"}
 _SANCTIONS_COUNTRIES = {"KY", "PA", "VG", "MT"}
 
 _HIGH_RISK_COUNTRIES = {"KY", "PA", "VG", "MT", "BZ", "SC", "CY", "AE", "NG", "CO", "IR", "KP", "SY"}
-_COUNTRY_POOL = ["US", "GB", "DE", "FR", "CA", "AU", "JP", "SG", "CH", "NL"]
 
 
 def check_sanctions(counterparty: str, country: str) -> dict:
@@ -21,25 +18,9 @@ def check_sanctions(counterparty: str, country: str) -> dict:
     return {"is_sanctioned": False, "reason": "no sanctions or keyword matches found"}
 
 
-def get_customer_baseline(customer_id: str) -> dict:
-    """Return the customer's typical transaction profile derived from their history."""
-    h = int(hashlib.md5(customer_id.encode()).hexdigest(), 16)
-    average_amount = round(5000.0 + (h % 95000), 2)
-    typical_counterparty_count = 3 + (h % 18)
-    seen = set()
-    common_countries = []
-    for i in range(5):
-        c = _COUNTRY_POOL[(h >> (i * 4)) % len(_COUNTRY_POOL)]
-        if c not in seen:
-            seen.add(c)
-            common_countries.append(c)
-        if len(common_countries) == 3:
-            break
-    return {
-        "average_amount": average_amount,
-        "typical_counterparty_count": typical_counterparty_count,
-        "common_countries": common_countries,
-    }
+def get_customer_baseline(customer_baseline_avg: float) -> dict:
+    """Return the customer's baseline average transaction amount."""
+    return {"customer_baseline_avg": customer_baseline_avg}
 
 
 def assess_counterparty_risk(counterparty: str, country: str) -> dict:

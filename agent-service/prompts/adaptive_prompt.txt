@@ -1,1 +1,0 @@
-# adaptive guidance — managed by self-healing loop
