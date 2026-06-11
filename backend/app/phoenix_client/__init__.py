@@ -80,12 +80,12 @@ def annotate(
     annotate_span_id(c, resolved, name, label=label, explanation=explanation, annotator_kind=annotator_kind)
 
 def fetch_span(span_id: str) -> dict | None:
-    client = client()
-    if client is None:
+    c = client()
+    if c is None:
         return None
     try:
         query = SpanQuery().where(f"context.span_id == '{span_id}'")
-        df = client.spans.get_spans_dataframe(project_identifier=PHOENIX_PROJECT, query=query)
+        df = c.spans.get_spans_dataframe(project_identifier=PHOENIX_PROJECT, query=query)
         if df is None or df.empty:
             return None
         row = df.astype(str).iloc[0].to_dict()
