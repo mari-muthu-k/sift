@@ -1,4 +1,4 @@
-google-adk
+google-adk==1.30.0
 google-cloud-aiplatform[agent_engines,adk]
 google-cloud-secret-manager
 openinference-instrumentation-google-adk
